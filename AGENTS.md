@@ -56,6 +56,12 @@ brainstormform wait <id> --timeout 600          # resolves when the user presses
 MCP tools: `ask_questions`, `read_answers`, `add_questions`, `wait_for_answers`.
 Run `brainstormform guide` for the full question format.
 
+Keep waiting until the user presses Finish: while `wait_for_answers` (or `wait`)
+returns "open", call it again, and do not end your turn. Codex stops tool calls
+after 60 s unless `tool_timeout_sec` is set (`brainstormform setup` does it), so
+in Codex each wait returns within 50 s by default — call again. After Finish the
+answers stay readable with `read_answers` / `get` for 24 h.
+
 ## Working on this repo
 
 - No dependencies, no build step. Do not add either without a strong reason.

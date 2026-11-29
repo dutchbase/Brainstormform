@@ -86,8 +86,9 @@ brainstormform wait bf-... --timeout 600      # answers JSON on stdout when fini
 ```
 
 `wait` exits 3 on timeout — just call it again. Add `--format json` for a
-compact id→value map or `--format md` for Markdown. The session is deleted once
-read unless you pass `--keep`, `--out` or `--archive`.
+compact id→value map or `--format md` for Markdown. After the answers are read
+the form server stops, but the answers stay readable with `get <id>` for 24 h.
+Pass `--keep`, `--out` or `--archive` for a lasting copy.
 
 ## Live form (read answers, add follow-ups)
 
@@ -114,8 +115,27 @@ session.
 - `add_questions({ sessionId, questions | categories })` → append follow-ups
 - `wait_for_answers({ sessionId, timeoutSeconds, format? })` → final answers
 
-Prefer MCP over the CLI so you also receive resource-updated notifications when
-the user answers. Read the `brainstormform://guide` resource for the full format.
+Prefer MCP over the CLI. Read the `brainstormform://guide` resource for the full
+format.
+
+## Waiting for Finish
+
+The user may need many minutes. Do not rely on notifications (many agents, Codex
+among them, never show them to you). Follow these rules:
+
+- After `ask_questions`, give the user the url, then call `wait_for_answers`.
+  While it returns `"status": "open"`, call it again with the same `sessionId`.
+  Never end your turn while the form is open, unless the user tells you to stop.
+- **Claude Code:** MCP `wait_for_answers` blocks until Finish. With the CLI, run
+  `brainstormform wait <id> --timeout 3000` with `run_in_background: true`; you
+  are notified when it exits.
+- **Codex:** call MCP `wait_for_answers` in a loop. Each call returns after at
+  most 50 s unless setup configured `--max-wait`; that is normal, call again.
+  CLI fallback: `brainstormform wait <id> --timeout 50`, repeated.
+- **If your turn ended anyway:** when the user says they finished, call
+  `read_answers` (MCP) or `brainstormform get <id>`. The answers stay readable for
+  24 h after Finish. The form also shows the user a message to send you if you
+  are not reading.
 You can also attach a code or design example to a question, a category or an
 option with `preview` — see "Show, don't just tell" below.
 
