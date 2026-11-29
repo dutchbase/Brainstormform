@@ -25,7 +25,7 @@ Every field is optional.
 | `role` | text | e.g. indie hacker, backend engineer, student |
 | `experience` | `new` · `learning` · `professional` · `senior` · `expert` | how much coding experience you have |
 | `background` | text | languages, frameworks, tools, domains you know |
-| `language` | text | language questions and answers should be written in |
+| `language` | text | language questions and answers should be written in; also sets the form's own language (English or Dutch) |
 | `languageLevel` | `plain` · `standard` · `technical` | how simply/technically to phrase things |
 | `detail` | `brief` · `normal` · `detailed` | how much detail you want |
 | `examples` | boolean | include concrete examples? |

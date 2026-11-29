@@ -11,8 +11,9 @@ A form is a JSON spec. Pass it to `brainstormform ask` (from a file or stdin).
   "settings": {
     "pageSize": 5,                     // questions per page (default 5)
     "theme": "auto",                   // auto | light | dark
-    "submitLabel": "Continue",         // label for the Next button
-    "finishLabel": "Finish",           // label for the Finish button
+    "submitLabel": "Continue",         // label for the Next button (default: in the form language)
+    "finishLabel": "Finish",           // label for the Finish button (default: in the form language)
+    "locale": "nl",                    // form language: "en" or "nl"; default from the profile language
     "scaleStyle": "buttons",           // buttons | slider
     "autoAdvance": false               // advance after a single-choice answer
   },
@@ -25,6 +26,14 @@ A form is a JSON spec. Pass it to `brainstormform ask` (from a file or stdin).
   ]
 }
 ```
+
+**Form language.** The form's own buttons, labels, hints and messages are shown
+in English or Dutch. The language comes from `settings.locale`, else from the
+`language` field of the [user profile](profile.md) (free text such as
+"Nederlands" or "Dutch" works), else from the browser. Write the questions
+themselves in the user's language; answers always reach the agent with the
+same field names.
+
 
 A flat `"questions": [ ... ]` array is also accepted and is wrapped in a single
 category titled after the form.

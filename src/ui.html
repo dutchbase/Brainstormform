@@ -287,8 +287,8 @@
     <div class="bar-right">
       <span class="section-label" id="sectionLabel"></span>
       <span class="save-state" id="saveState"></span>
-      <button id="theme" class="icon-btn" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
-      <button id="settings" class="icon-btn" type="button" aria-label="Your profile"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></button>
+      <button id="theme" class="icon-btn" type="button" data-i18n-aria="bar.theme" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
+      <button id="settings" class="icon-btn" type="button" data-i18n-aria="bar.profile" aria-label="Your profile"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></button>
     </div>
   </div>
   <div class="progress"><i id="progressBar"></i></div>
@@ -305,97 +305,97 @@
 <footer class="foot" id="foot" hidden>
   <div class="foot-in">
     <button id="prev" class="btn ghost" type="button"><span aria-hidden="true">←</span><span class="lbl"> Back</span></button>
-    <button id="skipSection" class="btn ghost" type="button">Skip section</button>
+    <button id="skipSection" class="btn ghost" type="button" data-i18n="nav.skipSection">Skip section</button>
     <div class="pager" id="pager"></div>
     <button id="next" class="btn ghost" type="button">Next →</button>
     <button id="finish" class="btn primary" type="button">Finish</button>
   </div>
 </footer>
 
-<div id="settingsPanel" class="help" hidden role="dialog" aria-label="Your profile">
+<div id="settingsPanel" class="help" hidden role="dialog" data-i18n-aria="bar.profile" aria-label="Your profile">
   <div class="help-card settings-card">
-    <h2>About you</h2>
-    <p class="settings-note">Your agent uses this to phrase questions for you. It is stored on this machine and shared across your sessions and agents.</p>
-    <label>Name<input id="pName" class="text-input" type="text"></label>
-    <label>Role<input id="pRole" class="text-input" type="text" placeholder="indie hacker, backend engineer, …"></label>
-    <label>Experience
+    <h2 data-i18n="settings.title">About you</h2>
+    <p class="settings-note" data-i18n="settings.note">Your agent uses this to phrase questions for you. It is stored on this machine and shared across your sessions and agents.</p>
+    <label><span data-i18n="settings.name">Name</span><input id="pName" class="text-input" type="text"></label>
+    <label><span data-i18n="settings.role">Role</span><input id="pRole" class="text-input" type="text" data-i18n-ph="settings.rolePh" placeholder="indie hacker, backend engineer, …"></label>
+    <label><span data-i18n="settings.experience">Experience</span>
       <select id="pExperience" class="text-input">
         <option value="">—</option>
-        <option value="new">Brand new</option>
-        <option value="learning">Learning</option>
-        <option value="professional">Professional</option>
-        <option value="senior">Senior</option>
-        <option value="expert">Expert</option>
+        <option value="new" data-i18n="exp.new">Brand new</option>
+        <option value="learning" data-i18n="exp.learning">Learning</option>
+        <option value="professional" data-i18n="exp.professional">Professional</option>
+        <option value="senior" data-i18n="exp.senior">Senior</option>
+        <option value="expert" data-i18n="exp.expert">Expert</option>
       </select>
     </label>
-    <label>Already know<textarea id="pBackground" class="ta" rows="2" placeholder="Languages, frameworks, tools, domains"></textarea></label>
-    <label>Language<input id="pLanguage" class="text-input" type="text" placeholder="English, Nederlands, …"></label>
-    <label>Language level
+    <label><span data-i18n="settings.background">Already know</span><textarea id="pBackground" class="ta" rows="2" data-i18n-ph="settings.backgroundPh" placeholder="Languages, frameworks, tools, domains"></textarea></label>
+    <label><span data-i18n="settings.language">Language</span><input id="pLanguage" class="text-input" type="text" data-i18n-ph="settings.languagePh" placeholder="English, Nederlands, …"></label>
+    <label><span data-i18n="settings.level">Language level</span>
       <select id="pLanguageLevel" class="text-input">
         <option value="">—</option>
-        <option value="plain">Plain and simple</option>
-        <option value="standard">Standard</option>
-        <option value="technical">Technical</option>
+        <option value="plain" data-i18n="level.plain">Plain and simple</option>
+        <option value="standard" data-i18n="level.standard">Standard</option>
+        <option value="technical" data-i18n="level.technical">Technical</option>
       </select>
     </label>
-    <label>Detail
+    <label><span data-i18n="settings.detail">Detail</span>
       <select id="pDetail" class="text-input">
         <option value="">—</option>
-        <option value="brief">Brief</option>
-        <option value="normal">Normal</option>
-        <option value="detailed">Detailed</option>
+        <option value="brief" data-i18n="detail.brief">Brief</option>
+        <option value="normal" data-i18n="detail.normal">Normal</option>
+        <option value="detailed" data-i18n="detail.detailed">Detailed</option>
       </select>
     </label>
-    <label class="settings-check"><input id="pExamples" type="checkbox"> Include examples</label>
-    <label>Notes<textarea id="pNotes" class="ta" rows="2" placeholder="e.g. explain acronyms"></textarea></label>
+    <label class="settings-check"><input id="pExamples" type="checkbox"> <span data-i18n="settings.examples">Include examples</span></label>
+    <label><span data-i18n="settings.notes">Notes</span><textarea id="pNotes" class="ta" rows="2" data-i18n-ph="settings.notesPh" placeholder="e.g. explain acronyms"></textarea></label>
     <div class="settings-actions">
-      <button id="settingsClear" class="btn ghost" type="button">Clear</button>
-      <button id="settingsClose" class="btn ghost" type="button">Close</button>
-      <button id="settingsSave" class="btn primary" type="button">Save</button>
+      <button id="settingsClear" class="btn ghost" type="button" data-i18n="settings.clear">Clear</button>
+      <button id="settingsClose" class="btn ghost" type="button" data-i18n="common.close">Close</button>
+      <button id="settingsSave" class="btn primary" type="button" data-i18n="settings.save">Save</button>
     </div>
   </div>
 </div>
 
-<div id="previewPanel" class="help" hidden role="dialog" aria-modal="true" aria-label="Example">
+<div id="previewPanel" class="help" hidden role="dialog" aria-modal="true" data-i18n-aria="pv.example" aria-label="Example">
   <div class="help-card preview-card">
     <div class="pv-head">
       <h2 id="pvTitle">Example</h2>
-      <button id="pvClose" class="icon-btn" type="button" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <button id="pvClose" class="icon-btn" type="button" data-i18n-aria="common.close" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     <div class="pv-tools">
       <div class="pv-tabs" role="tablist">
-        <button class="pv-tab" id="pvTabPreview" data-pv-tab="preview" type="button" role="tab" aria-controls="pvPanePreview" aria-selected="false">Preview</button>
-        <button class="pv-tab" id="pvTabCode" data-pv-tab="code" type="button" role="tab" aria-controls="pvPaneCode" aria-selected="false">Code</button>
+        <button class="pv-tab" id="pvTabPreview" data-pv-tab="preview" type="button" role="tab" aria-controls="pvPanePreview" aria-selected="false" data-i18n="pv.preview">Preview</button>
+        <button class="pv-tab" id="pvTabCode" data-pv-tab="code" type="button" role="tab" aria-controls="pvPaneCode" aria-selected="false" data-i18n="pv.code">Code</button>
       </div>
       <div class="pv-devices" id="pvDevices" hidden>
-        <button class="pv-dev on" data-pv-width="desktop" type="button">Desktop</button>
-        <button class="pv-dev" data-pv-width="tablet" type="button">Tablet</button>
-        <button class="pv-dev" data-pv-width="mobile" type="button">Mobile</button>
+        <button class="pv-dev on" data-pv-width="desktop" type="button" data-i18n="pv.desktop">Desktop</button>
+        <button class="pv-dev" data-pv-width="tablet" type="button" data-i18n="pv.tablet">Tablet</button>
+        <button class="pv-dev" data-pv-width="mobile" type="button" data-i18n="pv.mobile">Mobile</button>
       </div>
       <div class="pv-actions">
-        <button id="pvFull" class="pv-act" type="button">Full screen</button>
-        <button id="pvWrap" class="pv-act" type="button">Wrap</button>
-        <button id="pvNewTab" class="pv-act" type="button">New tab</button>
-        <button id="pvCopy" class="pv-act" type="button">Copy</button>
+        <button id="pvFull" class="pv-act" type="button" data-i18n="pv.full">Full screen</button>
+        <button id="pvWrap" class="pv-act" type="button" data-i18n="pv.wrap">Wrap</button>
+        <button id="pvNewTab" class="pv-act" type="button" data-i18n="pv.newTab">New tab</button>
+        <button id="pvCopy" class="pv-act" type="button" data-i18n="common.copy">Copy</button>
       </div>
     </div>
     <div class="pv-body">
-      <div class="pv-pane" id="pvPanePreview" role="tabpanel" aria-labelledby="pvTabPreview" data-pv-pane="preview" hidden><div class="pv-stage" id="pvStage"><iframe id="pvFrame" class="pv-device" data-w="desktop" sandbox="allow-scripts" title="Example preview"></iframe></div></div>
+      <div class="pv-pane" id="pvPanePreview" role="tabpanel" aria-labelledby="pvTabPreview" data-pv-pane="preview" hidden><div class="pv-stage" id="pvStage"><iframe id="pvFrame" class="pv-device" data-w="desktop" sandbox="allow-scripts" data-i18n-title="pv.frameTitle" title="Example preview"></iframe></div></div>
       <div class="pv-pane" id="pvPaneCode" role="tabpanel" aria-labelledby="pvTabCode" data-pv-pane="code" hidden><pre class="pv-code" id="pvCode"></pre></div>
     </div>
   </div>
 </div>
 
-<div id="help" class="help" hidden role="dialog" aria-label="Keyboard shortcuts">
+<div id="help" class="help" hidden role="dialog" data-i18n-aria="help.title" aria-label="Keyboard shortcuts">
   <div class="help-card">
-    <h2>Keyboard shortcuts</h2>
+    <h2 data-i18n="help.title">Keyboard shortcuts</h2>
     <ul>
-      <li><kbd>1</kbd>–<kbd>9</kbd> pick an option</li>
-      <li><kbd>Enter</kbd> next page</li>
-      <li><kbd>←</kbd> / <kbd>→</kbd> previous / next</li>
-      <li><kbd>?</kbd> toggle this help</li>
+      <li><kbd>1</kbd>–<kbd>9</kbd> <span data-i18n="help.pick">pick an option</span></li>
+      <li><kbd>Enter</kbd> <span data-i18n="help.next">next page</span></li>
+      <li><kbd>←</kbd> / <kbd>→</kbd> <span data-i18n="help.prevNext">previous / next</span></li>
+      <li><kbd>?</kbd> <span data-i18n="help.toggle">toggle this help</span></li>
     </ul>
-    <button id="helpClose" class="btn ghost" type="button">Close</button>
+    <button id="helpClose" class="btn ghost" type="button" data-i18n="common.close">Close</button>
   </div>
 </div>
 

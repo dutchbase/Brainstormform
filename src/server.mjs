@@ -10,12 +10,14 @@ import { readJson, writeJsonAtomic, sessionDir, openBrowser, readProfile, writeP
 import { appendFragment, allQuestions, SpecError, normalizeProfile, profileFromAnswers } from './schema.mjs';
 import { evaluateShowIf } from './render.mjs';
 import { previewDoc, PREVIEW_CSP } from './preview.mjs';
+import { resolveLocale } from './i18n.mjs';
 import { parseArgs } from './args.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UI_PATH = path.join(__dirname, 'ui.html');
 const UI_JS_PATH = path.join(__dirname, 'ui.js');
 const RENDER_PATH = path.join(__dirname, 'render.mjs');
+const I18N_PATH = path.join(__dirname, 'i18n.mjs');
 const HOST_RE = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
 const MAX_UPLOADS = 200; // ponytail: per-session cap; raise it if bulk uploads matter
 const MIME = {
@@ -170,6 +172,7 @@ export async function startServer({
   const uiHtml = await fsp.readFile(UI_PATH, 'utf8');
   const uiJs = await fsp.readFile(UI_JS_PATH, 'utf8');
   const renderSrc = await fsp.readFile(RENDER_PATH, 'utf8');
+  const i18nSrc = await fsp.readFile(I18N_PATH, 'utf8');
 
   let revision = 1;
   // A resumed server for an already submitted session must not take a second submit.
@@ -295,6 +298,15 @@ export async function startServer({
       return;
     }
 
+    if (rest[0] === 'app' && rest[1] === 'i18n.mjs' && req.method === 'GET') {
+      res.writeHead(200, {
+        'content-type': 'text/javascript; charset=utf-8',
+        'cache-control': 'no-store',
+      });
+      res.end(i18nSrc);
+      return;
+    }
+
     if (rest[0] === 'app' && rest[1] === 'ui.js' && req.method === 'GET') {
       res.writeHead(200, {
         'content-type': 'text/javascript; charset=utf-8',
@@ -313,7 +325,9 @@ export async function startServer({
     const action = rest[1];
 
     if (action === 'questions' && req.method === 'GET') {
-      sendJson(res, 200, { spec: clientSpec(), revision, status, sessionId, delivered: !!deliveredAt });
+      const profile = await readProfile().catch(() => null);
+      const locale = resolveLocale(spec.settings && spec.settings.locale, profile && profile.language);
+      sendJson(res, 200, { spec: clientSpec(), revision, status, sessionId, delivered: !!deliveredAt, locale });
       return;
     }
 

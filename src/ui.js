@@ -1,5 +1,10 @@
 const base = document.documentElement.dataset.bfBase;
 const { renderMarkdown, renderInlineMarkdown, isVisible, escapeHtml, allQuestions, highlightCode } = await import(base + '/app/render.mjs');
+const { t: translate, resolveLocale } = await import(base + '/app/i18n.mjs');
+// Form text in the user's language; the server resolves it from the spec or profile.
+let locale = resolveLocale(navigator.language) || 'en';
+const tr = (key, vars) => translate(locale, key, vars);
+const trh = (key, vars) => escapeHtml(tr(key, vars));
 const noStream = new URLSearchParams(location.search).has('nostream');
 const token = base.split('/').pop();
 const STORE = 'brainstormform:' + token;
@@ -74,19 +79,19 @@ function previewSrc(preview) {
 }
 function previewButton(preview, key, cls) {
   if (!preview) return '';
-  return '<button type="button" class="pv-open' + (cls ? ' ' + cls : '') + '" data-preview="' + escapeHtml(key) + '">View example</button>';
+  return '<button type="button" class="pv-open' + (cls ? ' ' + cls : '') + '" data-preview="' + escapeHtml(key) + '">' + trh('pv.view') + '</button>';
 }
 function previewInline(preview, key) {
   if (!preview) return '';
   if (preview.render && preview.url) {
     return '<div class="pv-inline" data-pv-holder><iframe class="pv-scaled" data-device="auto" sandbox="allow-scripts" src="' + escapeHtml(previewSrc(preview)) +
-      '" title="' + escapeHtml(preview.title || 'Example') + '" loading="lazy"></iframe></div>' + previewButton(preview, key, 'pv-under');
+      '" title="' + escapeHtml(preview.title || tr('pv.example')) + '" loading="lazy"></iframe></div>' + previewButton(preview, key, 'pv-under');
   }
   if (preview.code) {
     const long = preview.code.split('\n').length > INLINE_CODE_LINES;
     return '<div class="pv-inline-code' + (long ? ' long' : '') + '"><pre class="pv-code wrap"><code>' +
       highlightCode(preview.code, preview.language) + '</code></pre>' +
-      (long ? '<button type="button" class="pv-more">Show all</button>' : '') + '</div>';
+      (long ? '<button type="button" class="pv-more">' + trh('pv.showAll') + '</button>' : '') + '</div>';
   }
   return previewButton(preview, key, '');
 }
@@ -172,9 +177,9 @@ function questionHtml(q) {
     if (q.allowOther) {
       const on = q.type === 'single' ? val === '__other__' : arr.includes('__other__');
       opts += '<label class="opt' + (on ? ' sel' : '') + '"><input type="' + type + '" name="qf_' + escapeHtml(q.id) + '" value="__other__"' + (on ? ' checked' : '') + '>' +
-        '<span class="opt-main"><span class="opt-label">Other…</span></span></label>';
+        '<span class="opt-main"><span class="opt-label">' + trh('q.other') + '</span></span></label>';
       body = '<div class="opts">' + opts + '</div>' +
-        '<input class="text-input other-input" type="text" data-other="' + escapeHtml(q.id) + '" placeholder="Your answer" value="' + escapeHtml(state.other[q.id] || '') + '"' + (on ? '' : ' hidden') + '>';
+        '<input class="text-input other-input" type="text" data-other="' + escapeHtml(q.id) + '" placeholder="' + trh('q.otherPlaceholder') + '" value="' + escapeHtml(state.other[q.id] || '') + '"' + (on ? '' : ' hidden') + '>';
     } else {
       body = '<div class="opts">' + opts + '</div>';
     }
@@ -211,8 +216,8 @@ function questionHtml(q) {
     }
   } else if (q.type === 'boolean') {
     body = '<div class="segs">' +
-      '<button type="button" class="seg' + (val === true ? ' sel' : '') + '" data-seg="' + escapeHtml(q.id) + '" data-value="true">Yes</button>' +
-      '<button type="button" class="seg' + (val === false ? ' sel' : '') + '" data-seg="' + escapeHtml(q.id) + '" data-value="false">No</button></div>';
+      '<button type="button" class="seg' + (val === true ? ' sel' : '') + '" data-seg="' + escapeHtml(q.id) + '" data-value="true">' + trh('q.yes') + '</button>' +
+      '<button type="button" class="seg' + (val === false ? ' sel' : '') + '" data-seg="' + escapeHtml(q.id) + '" data-value="false">' + trh('q.no') + '</button></div>';
   } else if (q.type === 'matrix') {
     const chosen = state.answers[q.id] && typeof state.answers[q.id] === 'object' ? state.answers[q.id] : {};
     body = '<div class="mx"><table><thead><tr><th></th>' +
@@ -227,8 +232,8 @@ function questionHtml(q) {
     body = '<ol class="rank">' + order.map((v, i) => {
       const o = q.options.find((x) => x.value === v) || { label: v };
       return '<li class="rank-item"><span class="rank-n">' + (i + 1) + '</span><span class="rank-l">' + escapeHtml(o.label) + '</span>' +
-        '<button type="button" class="rm" data-rank="' + escapeHtml(q.id) + '" data-move="up" data-i="' + i + '" aria-label="Move up">↑</button>' +
-        '<button type="button" class="rm" data-rank="' + escapeHtml(q.id) + '" data-move="down" data-i="' + i + '" aria-label="Move down">↓</button></li>';
+        '<button type="button" class="rm" data-rank="' + escapeHtml(q.id) + '" data-move="up" data-i="' + i + '" aria-label="' + trh('q.moveUp') + '">↑</button>' +
+        '<button type="button" class="rm" data-rank="' + escapeHtml(q.id) + '" data-move="down" data-i="' + i + '" aria-label="' + trh('q.moveDown') + '">↓</button></li>';
     }).join('') + '</ol>';
   } else if (q.type === 'file') {
     const files = Array.isArray(val) ? val : [];
@@ -236,20 +241,20 @@ function questionHtml(q) {
       const preview = state.previews[f.path];
       const thumb = preview ? '<img src="' + preview + '" alt="">' : '<span class="ficon">📎</span>';
       return '<div class="file">' + thumb + '<span class="fmeta"><span class="fname">' + escapeHtml(f.name) + '</span><span class="fsize">' + fmtSize(f.size) + '</span></span>' +
-        '<button type="button" class="rm" data-remove="' + escapeHtml(q.id) + '" data-index="' + i + '" aria-label="Remove">✕</button></div>';
+        '<button type="button" class="rm" data-remove="' + escapeHtml(q.id) + '" data-index="' + i + '" aria-label="' + trh('q.remove') + '">✕</button></div>';
     }).join('');
-    body = '<div class="drop" data-drop="' + escapeHtml(q.id) + '">Drag &amp; drop or click to choose ' + (q.multiple ? 'files' : 'a file') + '</div>' +
+    body = '<div class="drop" data-drop="' + escapeHtml(q.id) + '">' + trh(q.multiple ? 'q.dropMany' : 'q.drop') + '</div>' +
       '<input type="file" data-file="' + escapeHtml(q.id) + '" accept="' + escapeHtml(q.accept) + '"' + (q.multiple ? ' multiple' : '') + ' hidden>' +
       (chips ? '<div class="files">' + chips + '</div>' : '');
   }
 
   const skipped = state.skipped[q.id] && !isEmpty(val);
-  const skipBtn = q.required ? '' : '<button type="button" class="skip' + (state.skipped[q.id] ? ' on' : '') + '" data-skip="' + escapeHtml(q.id) + '">' + (state.skipped[q.id] ? 'Skipped' : 'Skip') + '</button>';
+  const skipBtn = q.required ? '' : '<button type="button" class="skip' + (state.skipped[q.id] ? ' on' : '') + '" data-skip="' + escapeHtml(q.id) + '">' + trh(state.skipped[q.id] ? 'q.skipped' : 'q.skip') + '</button>';
   const note = state.notes[q.id] || '';
   // One footer row per card: "Add a note" on the left, Skip on the right; the note field opens below it.
-  const noteBlock = '<div class="note-wrap"><div class="q-foot"><button type="button" class="note-toggle' + (note ? ' on' : '') + '" data-note="' + escapeHtml(q.id) + '">' + (note ? 'Note' : 'Add a note') + '</button>' +
+  const noteBlock = '<div class="note-wrap"><div class="q-foot"><button type="button" class="note-toggle' + (note ? ' on' : '') + '" data-note="' + escapeHtml(q.id) + '">' + trh(note ? 'q.note' : 'q.addNote') + '</button>' +
     skipBtn + '</div>' +
-    '<textarea class="ta note" rows="2" data-note-field="' + escapeHtml(q.id) + '" placeholder="Nothing fits? Add context for this answer…"' + (note ? '' : ' hidden') + '>' + escapeHtml(note) + '</textarea></div>';
+    '<textarea class="ta note" rows="2" data-note-field="' + escapeHtml(q.id) + '" placeholder="' + trh('q.notePlaceholder') + '"' + (note ? '' : ' hidden') + '>' + escapeHtml(note) + '</textarea></div>';
 
   return '<div class="q' + (skipped ? ' skipped' : '') + '" data-qid="' + escapeHtml(q.id) + '" data-type="' + q.type + '" role="group" aria-labelledby="lbl_' + escapeHtml(q.id) + '">' +
     '<div class="qlabel" id="lbl_' + escapeHtml(q.id) + '">' + renderInlineMarkdown(q.label) + (q.required ? '<span class="req" aria-hidden="true">*</span>' : '') + '</div>' +
@@ -299,13 +304,13 @@ function updateFooter() {
   const page = state.pages[state.page];
   $('#sectionLabel').textContent = page ? page.cat.title : '';
   $('#prev').classList.remove('wide');
-  $('.lbl', $('#prev')).textContent = ' Back';
+  $('.lbl', $('#prev')).textContent = ' ' + tr('nav.back');
   const nextIdx = nextPage();
   $('#prev').disabled = prevPage() < 0;
   $('#next').disabled = nextIdx < 0;
-  const finishLabel = (state.spec.settings && state.spec.settings.finishLabel) || 'Finish';
+  const finishLabel = (state.spec.settings && state.spec.settings.finishLabel) || tr('nav.finish');
   $('#finish').textContent = finishLabel;
-  const submitLabel = (state.spec.settings && state.spec.settings.submitLabel) || 'Continue';
+  const submitLabel = (state.spec.settings && state.spec.settings.submitLabel) || tr('nav.next');
   $('#next').textContent = submitLabel + ' →';
   const visiblePages = state.pages.filter((_, i) => visibleOnPage(i).length).length;
   const passed = state.pages.slice(0, state.page + 1).filter((_, i) => visibleOnPage(i).length).length;
@@ -314,16 +319,16 @@ function updateFooter() {
   const visibleQs = allQuestions(state.spec).filter(isVisibleQ);
   const firstHere = visibleOnPage(state.page)[0];
   const qNumber = firstHere ? visibleQs.indexOf(firstHere) + 1 : 0;
-  const count = qNumber > 0 ? '<span class="page-count">Question ' + qNumber + ' of ' + visibleQs.length + '</span>' : '';
+  const count = qNumber > 0 ? '<span class="page-count">' + trh('progress.count', { n: qNumber, total: visibleQs.length }) + '</span>' : '';
   if (state.pages.length <= 15) {
     let n = 0;
     pager.innerHTML = state.pages.map((_, i) => {
       if (!visibleOnPage(i).length) return '';
-      const dot = '<button type="button" class="pdot' + (i === state.page ? ' cur' : '') + '" data-page="' + i + '" aria-label="Page ' + (++n) + '"></button>';
+      const dot = '<button type="button" class="pdot' + (i === state.page ? ' cur' : '') + '" data-page="' + i + '" aria-label="' + trh('progress.pageDot', { n: ++n }) + '"></button>';
       return dot;
     }).join('') + count;
   } else {
-    pager.innerHTML = count || '<span class="page-count">Page ' + passed + ' of ' + visiblePages + '</span>';
+    pager.innerHTML = count || '<span class="page-count">' + trh('progress.page', { n: passed, total: visiblePages }) + '</span>';
   }
 }
 
@@ -331,21 +336,21 @@ function validateQuestion(q) {
   const v = state.answers[q.id];
   if (!isVisibleQ(q)) return null;
   if (state.skipped[q.id]) return null;
-  if (q.required && isEmpty(v)) return 'This question is required.';
+  if (q.required && isEmpty(v)) return tr('err.required');
   if (!isEmpty(v)) {
     if (q.type === 'number') {
       const n = Number(v);
-      if (Number.isNaN(n)) return 'Enter a number.';
-      if (n < q.min || n > q.max) return 'Enter a value between ' + q.min + ' and ' + q.max + '.';
+      if (Number.isNaN(n)) return tr('err.number');
+      if (n < q.min || n > q.max) return tr('err.range', { min: q.min, max: q.max });
     }
     if ((q.type === 'single' || q.type === 'multi') && q.allowOther) {
       const usesOther = Array.isArray(v) ? v.includes('__other__') : v === '__other__';
-      if (usesOther && !(state.other[q.id] || '').trim()) return 'Please specify your "Other" answer.';
+      if (usesOther && !(state.other[q.id] || '').trim()) return tr('err.other');
     }
   }
   if (q.type === 'matrix' && q.required) {
     const val = state.answers[q.id] || {};
-    if (q.rows.some((r) => !val[r.value])) return 'Answer every row.';
+    if (q.rows.some((r) => !val[r.value])) return tr('err.matrix');
   }
   return null;
 }
@@ -383,7 +388,7 @@ function next() {
   const idx = nextPage();
   if (idx < 0) return finish();
   const bad = validateAll().filter((q) => state.pages[state.page].questions.includes(q));
-  if (bad.length) { const el = qEl(bad[0].id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); toast('Please complete the required questions.'); return; }
+  if (bad.length) { const el = qEl(bad[0].id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); toast(tr('err.completeRequired')); return; }
   state.page = idx; state.dir = 'fwd'; scheduleSave(true); render();
 }
 function prev() {
@@ -443,7 +448,7 @@ function notesForSubmit() {
 
 function finish() {
   const bad = validateAll();
-  if (bad.length) { goToQuestion(bad[0].id); toast('Please complete the required questions.'); return; }
+  if (bad.length) { goToQuestion(bad[0].id); toast(tr('err.completeRequired')); return; }
   state.review = true;
   render();
 }
@@ -457,8 +462,8 @@ function renderReview() {
   $('#skipSection').hidden = true;
   $('#pager').hidden = true;
   $('#prev').classList.add('wide');
-  $('.lbl', $('#prev')).textContent = ' Keep editing';
-  $('#finish').textContent = 'Confirm & send';
+  $('.lbl', $('#prev')).textContent = ' ' + tr('nav.keepEditing');
+  $('#finish').textContent = tr('nav.confirm');
   const rows = [];
   for (const cat of state.spec.categories) {
     const qs = cat.questions.filter(isVisibleQ);
@@ -468,14 +473,14 @@ function renderReview() {
       const v = state.answers[q.id];
       const skipped = state.skipped[q.id] || (!q.required && isEmpty(v));
       let text = '—';
-      if (skipped) text = 'Skipped';
+      if (skipped) text = tr('q.skipped');
       else if (!isEmpty(v)) {
         if (q.type === 'file') text = v.map((f) => f.name).join(', ');
-        else if (q.type === 'boolean') text = v ? 'Yes' : 'No';
+        else if (q.type === 'boolean') text = tr(v ? 'q.yes' : 'q.no');
         else if (q.type === 'matrix') text = Object.entries(v).map(([r, c]) => r + ': ' + c).join(', ');
         else if (q.type === 'rank') text = v.join(' › ');
         else if (Array.isArray(v)) text = v.filter((x) => x !== '__other__').join(', ') + (state.other[q.id] ? ' (+ ' + state.other[q.id] + ')' : '');
-        else if (v === '__other__') text = state.other[q.id] || 'Other';
+        else if (v === '__other__') text = state.other[q.id] || tr('q.otherAnswer');
         else text = String(v) + ((q.type === 'single' || q.type === 'multi') && state.other[q.id] ? ' (+ ' + state.other[q.id] + ')' : '');
       }
       const note = (state.notes[q.id] || '').trim();
@@ -484,7 +489,7 @@ function renderReview() {
         (note ? '<div class="rv-note">Note: ' + escapeHtml(note) + '</div>' : '') + '</div>');
     }
   }
-  mainEl.innerHTML = '<div class="review"><h2>Ready to send?</h2><p>Check your answers. Nothing is sent to the agent until you confirm.</p>' + rows.join('') + '</div>';
+  mainEl.innerHTML = '<div class="review"><h2>' + trh('review.title') + '</h2><p>' + trh('review.text') + '</p>' + rows.join('') + '</div>';
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -507,7 +512,7 @@ async function postSubmit(payload) {
 
 async function submit() {
   const btn = $('#finish');
-  if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
+  if (btn) { btn.disabled = true; btn.textContent = tr('nav.sending'); }
   const payload = {
     answers: buildOutput(),
     notes: notesForSubmit(),
@@ -522,7 +527,7 @@ async function submit() {
     showDone(payload);
     return;
   }
-  if (btn) { btn.disabled = false; btn.textContent = 'Confirm & send'; }
+  if (btn) { btn.disabled = false; btn.textContent = tr('nav.confirm'); }
   showSubmitFailed(payload);
 }
 
@@ -537,7 +542,7 @@ async function copyText(text) {
     try { document.execCommand('copy'); } catch { /* ignore */ }
     area.remove();
   }
-  toast('Copied');
+  toast(tr('common.copied'));
 }
 
 // The form server cannot be reached: never lose the answers. Offer a copy the
@@ -548,10 +553,10 @@ function showSubmitFailed(payload) {
   const box = document.createElement('div');
   box.className = 'submit-fail';
   box.setAttribute('role', 'alert');
-  box.innerHTML = '<h3>Could not reach the form server</h3>' +
-    '<p>Your answers are safe in this browser. Press Confirm &amp; send to try again, or copy the answers and paste them into the chat with your agent.</p>' +
-    '<div class="row"><button class="btn primary" type="button" data-fail="copy">Copy answers</button>' +
-    '<button class="btn ghost" type="button" data-fail="json">Download JSON</button></div>';
+  box.innerHTML = '<h3>' + trh('fail.title') + '</h3>' +
+    '<p>' + trh('fail.text') + '</p>' +
+    '<div class="row"><button class="btn primary" type="button" data-fail="copy">' + trh('fail.copy') + '</button>' +
+    '<button class="btn ghost" type="button" data-fail="json">' + trh('done.json') + '</button></div>';
   box.querySelector('[data-fail="copy"]').addEventListener('click', () => copyText(summaryMarkdown(payload)));
   box.querySelector('[data-fail="json"]').addEventListener('click', () => download('brainstormform-answers.json', JSON.stringify(payload, null, 2), 'application/json'));
   mainEl.prepend(box);
@@ -596,22 +601,22 @@ let pickupTimer = null;
 function showDone(payload) {
   $('#foot').hidden = true;
   const answered = payload ? Object.keys(payload.answers).length : 0;
-  mainEl.innerHTML = '<div class="done"><div class="tick">✓</div><h2>Answers saved</h2>' +
+  mainEl.innerHTML = '<div class="done"><div class="tick">✓</div><h2>' + trh('done.title') + '</h2>' +
     '<ul class="pickup" aria-live="polite">' +
-    '<li class="ok"><span class="pk-icon">✓</span><span>' + (payload ? 'Saved ' + answered + ' answer' + (answered === 1 ? '' : 's') : 'This form was submitted') + '</span></li>' +
+    '<li class="ok"><span class="pk-icon">✓</span><span>' + (payload ? trh(answered === 1 ? 'done.saved.one' : 'done.saved.other', { n: answered }) : trh('done.submitted')) + '</span></li>' +
     '<li id="pickupLine"><span class="pk-icon"></span><span class="pk-text"></span></li></ul>' +
-    '<div class="pickup-hint" id="pickupHint" hidden><p>Your agent is not reading the answers yet. Go back to your agent and send this message:</p>' +
-    '<div class="copy-line"><code id="pickupMsg"></code><button class="btn ghost" type="button" id="pickupCopy">Copy</button></div></div>' +
+    '<div class="pickup-hint" id="pickupHint" hidden><p>' + trh('done.hint') + '</p>' +
+    '<div class="copy-line"><code id="pickupMsg"></code><button class="btn ghost" type="button" id="pickupCopy">' + trh('common.copy') + '</button></div></div>' +
     (payload
-      ? '<div class="row"><button class="btn primary" id="dlJson" type="button">Download JSON</button>' +
-        '<button class="btn ghost" id="dlMd" type="button">Download Markdown</button></div>'
+      ? '<div class="row"><button class="btn primary" id="dlJson" type="button">' + trh('done.json') + '</button>' +
+        '<button class="btn ghost" id="dlMd" type="button">' + trh('done.md') + '</button></div>'
       : '') +
     '</div>';
   if (payload) {
     $('#dlJson').addEventListener('click', () => download('brainstormform-answers.json', JSON.stringify(payload, null, 2), 'application/json'));
     $('#dlMd').addEventListener('click', () => download('brainstormform-answers.md', summaryMarkdown(payload), 'text/markdown'));
   }
-  const message = 'I finished the form. Read the answers of session ' + (state.sessionId || '') + '.';
+  const message = tr('done.message', { id: state.sessionId || '' });
   $('#pickupMsg').textContent = message;
   $('#pickupCopy').addEventListener('click', () => copyText(message));
   $('#introBox').hidden = true;
@@ -626,7 +631,7 @@ function renderPickup() {
   if (!line) return;
   line.className = state.delivered ? 'ok' : 'wait';
   $('.pk-icon', line).textContent = state.delivered ? '✓' : '';
-  $('.pk-text', line).textContent = state.delivered ? 'Your agent has the answers. You can close this tab.' : 'Waiting for your agent to pick them up…';
+  $('.pk-text', line).textContent = tr(state.delivered ? 'done.delivered' : 'done.waiting');
   if (state.delivered) {
     const hint = $('#pickupHint');
     if (hint) hint.hidden = true;
@@ -655,7 +660,7 @@ function setSaveState(text) { $('#saveState').textContent = text; }
 
 function scheduleSave(immediate) {
   if (state.submitted) return;
-  setSaveState('Saving…');
+  setSaveState(tr('save.saving'));
   clearTimeout(saveTimer);
   if (immediate) return save();
   saveTimer = setTimeout(save, 500);
@@ -671,9 +676,9 @@ async function save() {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ answers: state.answers, other: state.other, notes: state.notes, skipped: skippedKeys() }),
     });
-    setSaveState('Saved');
+    setSaveState(tr('save.saved'));
   } catch {
-    setSaveState('Offline');
+    setSaveState(tr('save.offline'));
   } finally {
     saving = false;
     if (saveQueued) { saveQueued = false; save(); }
@@ -727,7 +732,7 @@ async function uploadFile(qid, file) {
     scheduleSave(true);
     refreshQuestion(qid);
   } catch {
-    toast('Upload failed: ' + file.name);
+    toast(tr('err.uploadFailed', { name: file.name }));
   }
 }
 
@@ -737,7 +742,7 @@ async function handleFiles(qid, fileList) {
   const room = q.multiple ? Math.max(0, q.maxFiles - (state.answers[qid] || []).length) : 1;
   if (!q.multiple && (state.answers[qid] || []).length) state.answers[qid] = [];
   for (const file of files.slice(0, room)) await uploadFile(qid, file);
-  if (files.length > room) toast('Only ' + q.maxFiles + ' file(s) allowed.');
+  if (files.length > room) toast(tr('err.maxFiles', { n: q.maxFiles }));
 }
 
 function applyAnswerFromChange(host, t) {
@@ -812,7 +817,7 @@ mainEl.addEventListener('input', (e) => {
     state.notes[t.dataset.noteField] = t.value;
     const wrap = t.closest('.note-wrap');
     const btn = wrap && wrap.querySelector('.note-toggle');
-    if (btn) { const has = t.value.trim().length > 0; btn.classList.toggle('on', has); btn.textContent = has ? 'Note' : 'Add a note'; }
+    if (btn) { const has = t.value.trim().length > 0; btn.classList.toggle('on', has); btn.textContent = tr(has ? 'q.note' : 'q.addNote'); }
     scheduleSave();
     return;
   }
@@ -835,7 +840,7 @@ mainEl.addEventListener('click', (e) => {
   if (more) {
     const box = more.closest('.pv-inline-code');
     box.classList.toggle('open');
-    more.textContent = box.classList.contains('open') ? 'Show less' : 'Show all';
+    more.textContent = tr(box.classList.contains('open') ? 'pv.showLess' : 'pv.showAll');
     return;
   }
   const zone = t.closest('[data-drop]');
@@ -904,7 +909,7 @@ $('#pager').addEventListener('click', (e) => {
   if (target === state.page) return;
   if (target > state.page) {
     const bad = validateAll().filter((q) => state.pages[state.page].questions.includes(q));
-    if (bad.length) { toast('Please complete the required questions.'); return; }
+    if (bad.length) { toast(tr('err.completeRequired')); return; }
   }
   state.dir = target > state.page ? 'fwd' : 'back';
   state.page = target;
@@ -957,11 +962,11 @@ async function saveSettings() {
       body: JSON.stringify({ profile }),
     });
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) { toast(body.error || 'Could not save your profile.'); return; }
-    toast('Profile saved');
+    if (!res.ok) { toast(body.error || tr('profile.saveFailed')); return; }
+    toast(tr('profile.saved'));
     closeSettings();
   } catch {
-    toast('Could not save your profile.');
+    toast(tr('profile.saveFailed'));
   }
 }
 
@@ -971,7 +976,7 @@ async function clearSettings() {
   } catch { /* ignore */ }
   for (const f of PROFILE_FIELDS) profileInput(f).value = '';
   $('#pExamples').checked = false;
-  toast('Profile cleared');
+  toast(tr('profile.cleared'));
 }
 
 $('#settings').addEventListener('click', openSettings);
@@ -1014,7 +1019,7 @@ function openPreview(key) {
   currentPreview = preview;
   previewOpener = document.activeElement;
   const canRender = preview.render && !!preview.url;
-  $('#pvTitle').textContent = preview.title || 'Example';
+  $('#pvTitle').textContent = preview.title || tr('pv.example');
   $('#pvCode').innerHTML = codeWithLines(preview.code || '', preview.language);
   const frame = $('#pvFrame');
   frame.removeAttribute('src');
@@ -1035,7 +1040,7 @@ function closePreview() {
   $('#previewPanel').hidden = true;
   $('.preview-card').classList.remove('full');
   $('#pvFull').classList.remove('on');
-  $('#pvFull').textContent = 'Full screen';
+  $('#pvFull').textContent = tr('pv.full');
   if (previewOpener && document.contains(previewOpener)) previewOpener.focus();
   previewOpener = null;
   $('#pvFrame').removeAttribute('src');
@@ -1045,9 +1050,9 @@ async function copyPreview() {
   const code = (currentPreview && currentPreview.code) || '';
   try {
     await navigator.clipboard.writeText(code);
-    toast('Code copied');
+    toast(tr('pv.copied'));
   } catch {
-    toast('Could not copy');
+    toast(tr('pv.copyFailed'));
   }
 }
 $('#pvClose').addEventListener('click', closePreview);
@@ -1081,7 +1086,7 @@ $('#pvWrap').addEventListener('click', () => { $('#pvWrap').classList.toggle('on
 $('#pvFull').addEventListener('click', () => {
   const full = $('.preview-card').classList.toggle('full');
   $('#pvFull').classList.toggle('on', full);
-  $('#pvFull').textContent = full ? 'Exit full screen' : 'Full screen';
+  $('#pvFull').textContent = tr(full ? 'pv.exitFull' : 'pv.full');
   refit($('#pvFrame'));
 });
 $('#pvNewTab').addEventListener('click', () => { if (currentPreview && currentPreview.url) window.open(previewSrc(currentPreview), '_blank', 'noopener'); });
@@ -1148,7 +1153,7 @@ function openStream() {
     indexSpec();
     state.pages = buildPages(state.spec);
     const added = allQuestions(state.spec).length - before;
-    if (added > 0) toast(added + ' new question' + (added === 1 ? '' : 's') + ' added');
+    if (added > 0) toast(tr(added === 1 ? 'toast.added.one' : 'toast.added.other', { n: added }));
     render();
   });
   es.addEventListener('error', () => { /* EventSource retries automatically */ });
@@ -1174,15 +1179,24 @@ function indexSpec() {
   }
 }
 
+function applyStaticText() {
+  document.documentElement.lang = locale;
+  for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = tr(el.dataset.i18n);
+  for (const el of document.querySelectorAll('[data-i18n-ph]')) el.placeholder = tr(el.dataset.i18nPh);
+  for (const el of document.querySelectorAll('[data-i18n-aria]')) el.setAttribute('aria-label', tr(el.dataset.i18nAria));
+  for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = tr(el.dataset.i18nTitle);
+}
+
 async function boot() {
   initTheme();
+  applyStaticText();
   let data;
   try {
     const res = await fetch(base + '/api/questions');
     if (!res.ok) throw new Error('HTTP ' + res.status);
     data = await res.json();
   } catch (err) {
-    mainEl.innerHTML = '<div class="fatal">Could not load the questions (' + escapeHtml(err.message) + '). The session may have expired — ask your agent to start a new one.</div>';
+    mainEl.innerHTML = '<div class="fatal">' + trh('err.load', { error: err.message }) + '</div>';
     return;
   }
   state.spec = data.spec;
@@ -1190,6 +1204,8 @@ async function boot() {
   state.status = data.status;
   state.sessionId = data.sessionId;
   state.delivered = !!data.delivered;
+  locale = resolveLocale(data.locale, navigator.language) || 'en';
+  applyStaticText();
   initTheme(state.spec.settings && state.spec.settings.theme);
   document.title = state.spec.title || 'Brainstormform';
   $('#title').textContent = state.spec.title || '';

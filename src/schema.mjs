@@ -261,11 +261,18 @@ export function normalizeSpec(input) {
   const settings = {
     pageSize: Number.isFinite(rawSettings.pageSize) ? Math.max(1, Math.floor(rawSettings.pageSize)) : 5,
     theme: rawSettings.theme === 'light' || rawSettings.theme === 'dark' ? rawSettings.theme : 'auto',
-    submitLabel: rawSettings.submitLabel != null ? String(rawSettings.submitLabel) : 'Continue',
-    finishLabel: rawSettings.finishLabel != null ? String(rawSettings.finishLabel) : 'Finish',
     scaleStyle: rawSettings.scaleStyle === 'slider' ? 'slider' : 'buttons',
     autoAdvance: rawSettings.autoAdvance === true,
   };
+  // Without explicit labels the form uses its own words in the form language.
+  if (rawSettings.submitLabel != null) settings.submitLabel = String(rawSettings.submitLabel);
+  if (rawSettings.finishLabel != null) settings.finishLabel = String(rawSettings.finishLabel);
+  if (rawSettings.locale != null) {
+    if (typeof rawSettings.locale !== 'string' || !rawSettings.locale.trim() || rawSettings.locale.length > 40) {
+      throw new SpecError('settings.locale must be a language name or tag, e.g. "nl" or "Nederlands".');
+    }
+    settings.locale = rawSettings.locale.trim();
+  }
 
   const state = { seen: new Set(), count: 0, categoryCount: 0 };
   const categoryIds = new Set();
@@ -341,6 +348,7 @@ export const SPEC_SCHEMA = {
         theme: { enum: ['auto', 'light', 'dark'], default: 'auto' },
         submitLabel: { type: 'string' },
         finishLabel: { type: 'string' },
+        locale: { type: 'string', description: 'Language of the form buttons and labels, e.g. "nl"; defaults to the profile language' },
         scaleStyle: { enum: ['buttons', 'slider'], default: 'buttons' },
         autoAdvance: { type: 'boolean', default: false },
       },
