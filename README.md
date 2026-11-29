@@ -51,8 +51,8 @@ Brainstormform is what you use when the questions are the point.
 - **Personalized questions.** A profile you set once from the ⚙ menu — experience
   level, language, how much detail — is stored locally and shared with every
   agent, so a senior developer and a new vibecoder get questions written for them.
-- **Local by default.** Binds to `127.0.0.1`, random port and token, deleted once
-  read. Nothing leaves the machine.
+- **Local by default.** Binds to `127.0.0.1`, random port and token, removed 24 h
+  after the last change. Nothing leaves the machine.
 
 ## Install
 
@@ -145,8 +145,9 @@ The full format is in [docs/schema.md](docs/schema.md).
 - **No telemetry and no network calls.** Nothing leaves the machine.
 - The server binds `127.0.0.1` only, on a random port, behind a random token.
 - Foreign `Host` headers are rejected; upload sizes are capped.
-- Sessions live in `$XDG_RUNTIME_DIR` and are deleted the moment the agent reads
-  them, unless you ask to keep, export or archive them.
+- Sessions live in `$XDG_RUNTIME_DIR`. When the agent reads the answers the form
+  server stops, but the files stay for 24 h so a late or repeated read still
+  works; then they are removed. `stop <id>` deletes a session at once.
 - Run `brainstormform doctor` to see a health check and the exact paths the tool
   can touch: [what it touches on disk](docs/install.md#what-it-touches-on-disk).
 - Releases publish checksums (`SHA256SUMS`) and are cut from tagged commits.

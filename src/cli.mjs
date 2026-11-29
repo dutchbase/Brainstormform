@@ -11,6 +11,7 @@ import {
   startDetachedServer,
   waitForAnswers,
   stopSession,
+  closeSession,
   keepSession,
   exportSession,
   archiveSession,
@@ -88,7 +89,7 @@ async function deliver(id, answers, meta, format) {
     process.stderr.write('brainstormform: archived at ' + result.dir + '\n');
   }
   const spec = await readJson(path.join(sessionDir(id), 'questions.json'), null);
-  await stopSession(id);
+  await closeSession(id);
   emit(spec || { title: (meta && meta.title) || '', categories: [] }, output, format);
 }
 
@@ -198,6 +199,8 @@ async function cmdProgress(args) {
   if (!meta) return fail('unknown session "' + id + '".', 1);
   const progress = (await readJson(path.join(dir, 'progress.json'), null)) || { answers: {}, other: {}, notes: {}, skipped: [] };
   const final = await readJson(path.join(dir, 'answers.json'), null);
+  // Reading the final answers counts as delivery: stop the form server (files stay).
+  if (final && !meta.deliveredAt) await closeSession(id);
   const since = args.since !== undefined ? Number(args.since) : null;
   const hasSince = Number.isFinite(since);
   const record = progressRecord({

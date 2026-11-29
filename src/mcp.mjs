@@ -9,7 +9,7 @@ import {
   createSession,
   startDetachedServer,
   waitForAnswers,
-  stopSession,
+  closeSession,
   keepSession,
   sessionDir,
   readJson,
@@ -103,7 +103,7 @@ async function finish(sessionId, answers, meta, format = 'full') {
   let spec = null;
   if (format !== 'full') spec = await readJson(path.join(sessionDir(sessionId), 'questions.json'), null);
   stopWatch(sessionId);
-  await stopSession(sessionId);
+  await closeSession(sessionId);
   return format === 'full' ? output : formatAnswers(spec, output, format);
 }
 
@@ -196,6 +196,11 @@ async function callRead(args) {
   if (!meta) return textResult('Unknown session "' + sessionId + '".', true);
   const progress = (await readJson(path.join(dir, 'progress.json'), null)) || { answers: {}, other: {}, notes: {}, skipped: [] };
   const final = await readJson(path.join(dir, 'answers.json'), null);
+  // Reading the final answers counts as delivery: stop the form server (files stay).
+  if (final && !meta.deliveredAt) {
+    stopWatch(sessionId);
+    await closeSession(sessionId);
+  }
   const since = args.since !== undefined ? Number(args.since) : null;
   const hasSince = Number.isFinite(since);
   const record = progressRecord({

@@ -184,6 +184,7 @@ export async function startServer({
   token,
   maxUpload = 25 * 1024 * 1024,
   onSubmitted,
+  onDelivered,
   onActivity,
   onSubmitCommand,
   saveProfile = false,
@@ -612,6 +613,15 @@ export async function startServer({
       return;
     }
 
+    if (action === 'delivered' && req.method === 'POST') {
+      const deliveredAt = new Date().toISOString();
+      await syncMeta({ deliveredAt });
+      broadcast('delivered', { deliveredAt });
+      sendJson(res, 200, { ok: true });
+      if (onDelivered) onDelivered();
+      return;
+    }
+
     if (action === 'shutdown' && req.method === 'POST') {
       sendJson(res, 200, { ok: true });
       setTimeout(() => server.close(), 50);
@@ -687,6 +697,8 @@ async function runDaemon() {
     token: meta.token,
     maxUpload,
     onActivity: () => touch(),
+    // Let the open form show "your agent has the answers" before we stop.
+    onDelivered: () => setTimeout(shutdown, 1500),
     onSubmitCommand: meta.onSubmit,
     saveProfile: meta.saveProfile === true,
   });
@@ -704,14 +716,10 @@ async function runDaemon() {
     closing = true;
     clearTimeout(timer);
     // Give an in-flight submit response a moment to flush before closeAllConnections
-    // tears the socket down: `wait` resolves on answers.json and may stop us right away.
+    // tears the socket down. The session files stay: answers must remain readable
+    // after the server is gone; pruneSessions removes them after 24 h.
     setTimeout(() => {
-      close().finally(async () => {
-        if (!meta.keep && !meta.out && !meta.archive) {
-          await fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
-        }
-        process.exit(0);
-      });
+      close().finally(() => process.exit(0));
     }, 200);
   }
 
