@@ -65,8 +65,8 @@ answers stay readable with `read_answers` / `get` for 24 h.
 ## Working on this repo
 
 - No dependencies, no build step. Do not add either without a strong reason.
-- `src/render.mjs` is shared between the browser (served as a module) and Node
-  tests. Keep it free of DOM and Node APIs.
+- `src/render.mjs` and `src/i18n.mjs` are shared between the browser (served as
+  modules) and Node tests. Keep them free of DOM and Node APIs.
 - `src/ui.html` is the whole front end and imports `render.mjs` via
   `window.__BF_BASE__`.
 - Run tests with `npm test` (Node's built-in runner). Add a check for
@@ -82,6 +82,8 @@ answers stay readable with `read_answers` / `get` for 24 h.
 | `src/session.mjs` | Session dirs, waiting, export/archive/commit |
 | `src/schema.mjs` | Question spec validation and docs |
 | `src/render.mjs` | Markdown + conditional logic (shared, pure) |
+| `src/i18n.mjs` | Form text in English and Dutch (shared, pure) |
+| `src/preview.mjs` | Builds the sandboxed preview documents |
 | `src/mcp.mjs` | MCP server and notifications |
 | `src/agents.mjs` | Per-agent config adapters |
 | `src/setup.mjs` / `src/doctor.mjs` | Installer and diagnostics |

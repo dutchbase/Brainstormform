@@ -44,6 +44,12 @@ Brainstormform is what you use when the questions are the point.
 - **Code and design examples.** Attach a snippet or a design mockup to a
   question, a section or an answer option; open it to see it as code or as a live,
   sandboxed preview sized for desktop, tablet and phone.
+- **Compare designs side by side.** Design options show live thumbnails; open
+  one to page through them at desktop, tablet and phone size and pick one.
+- **Advice when you are not sure.** The agent marks its recommended answer with
+  a reason, and you can answer any question with "You decide".
+- **In your language.** The form's own text follows your profile language
+  (English or Dutch) and shows how many questions there are and how long they take.
 - **Live follow-ups.** The agent reads your answers as you go and can add new
   questions to the same form while you are still filling it in.
 - **Answers as JSON.** Typed and clean, straight into the agent's context. Or ask
