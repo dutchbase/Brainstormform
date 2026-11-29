@@ -151,6 +151,21 @@
   .done h2{margin:0 0 8px; font-size:24px; letter-spacing:-.02em}
   .done p{color:var(--muted); margin:0 auto 24px; max-width:480px}
   .done .row{display:flex; gap:10px; justify-content:center; flex-wrap:wrap}
+  .pickup{list-style:none; padding:0; margin:4px auto 24px; display:inline-grid; gap:10px; text-align:left}
+  .pickup li{display:flex; align-items:center; gap:10px; color:var(--muted)}
+  .pickup li.ok{color:var(--text)}
+  .pk-icon{width:22px; height:22px; flex:none; border-radius:50%; display:grid; place-items:center; font-size:13px; font-weight:700}
+  .pickup li.ok .pk-icon{background:color-mix(in srgb, var(--ok) 16%, transparent); color:var(--ok)}
+  .pickup li.wait .pk-icon{border:2px solid var(--border-strong); border-top-color:var(--accent); animation:spin .9s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .pickup-hint{max-width:520px; margin:0 auto 24px; padding:14px 16px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--panel); text-align:left}
+  .pickup-hint p{margin:0 0 10px; color:var(--text); max-width:none}
+  .copy-line{display:flex; gap:8px; align-items:center}
+  .copy-line code{flex:1; min-width:0; padding:9px 11px; border-radius:9px; background:var(--bg-2); font-size:13px; overflow-wrap:anywhere}
+  .submit-fail{margin:0 0 20px; padding:16px 18px; border:1px solid color-mix(in srgb, var(--danger) 45%, var(--border)); border-radius:var(--radius-sm); background:color-mix(in srgb, var(--danger) 7%, var(--panel))}
+  .submit-fail h3{margin:0 0 6px; font-size:16px}
+  .submit-fail p{margin:0 0 12px; color:var(--muted)}
+  .submit-fail .row{display:flex; gap:10px; flex-wrap:wrap}
   .review h2{font-size:24px; margin:0 0 6px; letter-spacing:-.02em}
   .review > p{color:var(--muted); margin:0 0 20px}
   .rv-cat{font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:20px 0 8px}

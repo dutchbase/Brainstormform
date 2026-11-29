@@ -200,7 +200,9 @@ export async function startServer({
   const renderSrc = await fsp.readFile(RENDER_PATH, 'utf8');
 
   let revision = 1;
-  let status = 'open';
+  // A resumed server for an already submitted session must not take a second submit.
+  let status = (await readJson(answersPath, null)) ? 'submitted' : 'open';
+  let deliveredAt = ((await readJson(metaFile, null)) || {}).deliveredAt || null;
   let uploads = 0;
   let progressRevision = (await readJson(progressPath, null) || {}).revision || 0;
   let spec = initialSpec;
@@ -339,7 +341,7 @@ export async function startServer({
     const action = rest[1];
 
     if (action === 'questions' && req.method === 'GET') {
-      sendJson(res, 200, { spec: clientSpec(), revision, status });
+      sendJson(res, 200, { spec: clientSpec(), revision, status, sessionId, delivered: !!deliveredAt });
       return;
     }
 
@@ -564,7 +566,9 @@ export async function startServer({
 
     if (action === 'submit' && req.method === 'POST') {
       if (status === 'submitted') {
-        sendJson(res, 409, { error: 'already submitted' });
+        // A retry after a lost response must not look like a failure. The first
+        // submission stays; this one is ignored.
+        sendJson(res, 200, { ok: true, alreadySubmitted: true });
         return;
       }
       let body;
@@ -614,7 +618,7 @@ export async function startServer({
     }
 
     if (action === 'delivered' && req.method === 'POST') {
-      const deliveredAt = new Date().toISOString();
+      deliveredAt = new Date().toISOString();
       await syncMeta({ deliveredAt });
       broadcast('delivered', { deliveredAt });
       sendJson(res, 200, { ok: true });

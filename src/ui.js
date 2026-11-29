@@ -414,6 +414,23 @@ function renderReview() {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+const SUBMIT_RETRY_MS = [1000, 2000, 4000];
+
+// POST the answers, retrying network errors and 5xx. A repeat submit after a lost
+// response returns 200 (alreadySubmitted), so a retry can never look like a failure.
+async function postSubmit(payload) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch(base + '/api/submit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+      if (res.ok) return true;
+      if (res.status < 500 || attempt >= SUBMIT_RETRY_MS.length) return false;
+    } catch {
+      if (attempt >= SUBMIT_RETRY_MS.length) return false;
+    }
+    await new Promise((resolve) => setTimeout(resolve, SUBMIT_RETRY_MS[attempt]));
+  }
+}
+
 async function submit() {
   const btn = $('#finish');
   if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
@@ -425,16 +442,46 @@ async function submit() {
     hidden: hiddenIds(),
     durationMs: Date.now() - state.startedAt,
   };
-  try {
-    const res = await fetch(base + '/api/submit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
+  if (await postSubmit(payload)) {
     state.submitted = true;
     try { localStorage.removeItem(STORE); } catch { /* ignore */ }
     showDone(payload);
-  } catch (err) {
-    if (btn) { btn.disabled = false; btn.textContent = 'Confirm & send'; }
-    toast('Could not submit, please try again.');
+    return;
   }
+  if (btn) { btn.disabled = false; btn.textContent = 'Confirm & send'; }
+  showSubmitFailed(payload);
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const area = document.createElement('textarea');
+    area.value = text;
+    document.body.appendChild(area);
+    area.select();
+    try { document.execCommand('copy'); } catch { /* ignore */ }
+    area.remove();
+  }
+  toast('Copied');
+}
+
+// The form server cannot be reached: never lose the answers. Offer a copy the
+// user can paste into the agent's chat, and keep "Confirm & send" for a retry.
+function showSubmitFailed(payload) {
+  const old = $('.submit-fail');
+  if (old) old.remove();
+  const box = document.createElement('div');
+  box.className = 'submit-fail';
+  box.setAttribute('role', 'alert');
+  box.innerHTML = '<h3>Could not reach the form server</h3>' +
+    '<p>Your answers are safe in this browser. Press Confirm &amp; send to try again, or copy the answers and paste them into the chat with your agent.</p>' +
+    '<div class="row"><button class="btn primary" type="button" data-fail="copy">Copy answers</button>' +
+    '<button class="btn ghost" type="button" data-fail="json">Download JSON</button></div>';
+  box.querySelector('[data-fail="copy"]').addEventListener('click', () => copyText(summaryMarkdown(payload)));
+  box.querySelector('[data-fail="json"]').addEventListener('click', () => download('brainstormform-answers.json', JSON.stringify(payload, null, 2), 'application/json'));
+  mainEl.prepend(box);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function summaryMarkdown(payload) {
@@ -467,17 +514,55 @@ function download(name, text, mime) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+const PICKUP_HINT_MS = 20000;
+let pickupTimer = null;
+
+// Done screen. "Saved" is true at once; "your agent has the answers" only turns
+// true when an agent actually reads them (the server sends `delivered`).
 function showDone(payload) {
   $('#foot').hidden = true;
-  const answered = Object.keys(payload.answers).length;
-  mainEl.innerHTML = '<div class="done"><div class="tick">✓</div><h2>Answers sent</h2>' +
-    '<p>Your agent has received the answers (' + answered + ' answered). You can close this tab or keep a copy below.</p>' +
-    '<div class="row"><button class="btn primary" id="dlJson" type="button">Download JSON</button>' +
-    '<button class="btn ghost" id="dlMd" type="button">Download Markdown</button></div></div>';
-  $('#dlJson').addEventListener('click', () => download('brainstormform-answers.json', JSON.stringify(payload, null, 2), 'application/json'));
-  $('#dlMd').addEventListener('click', () => download('brainstormform-answers.md', summaryMarkdown(payload), 'text/markdown'));
+  const answered = payload ? Object.keys(payload.answers).length : 0;
+  mainEl.innerHTML = '<div class="done"><div class="tick">✓</div><h2>Answers saved</h2>' +
+    '<ul class="pickup" aria-live="polite">' +
+    '<li class="ok"><span class="pk-icon">✓</span><span>' + (payload ? 'Saved ' + answered + ' answer' + (answered === 1 ? '' : 's') : 'This form was submitted') + '</span></li>' +
+    '<li id="pickupLine"><span class="pk-icon"></span><span class="pk-text"></span></li></ul>' +
+    '<div class="pickup-hint" id="pickupHint" hidden><p>Your agent is not reading the answers yet. Go back to your agent and send this message:</p>' +
+    '<div class="copy-line"><code id="pickupMsg"></code><button class="btn ghost" type="button" id="pickupCopy">Copy</button></div></div>' +
+    (payload
+      ? '<div class="row"><button class="btn primary" id="dlJson" type="button">Download JSON</button>' +
+        '<button class="btn ghost" id="dlMd" type="button">Download Markdown</button></div>'
+      : '') +
+    '</div>';
+  if (payload) {
+    $('#dlJson').addEventListener('click', () => download('brainstormform-answers.json', JSON.stringify(payload, null, 2), 'application/json'));
+    $('#dlMd').addEventListener('click', () => download('brainstormform-answers.md', summaryMarkdown(payload), 'text/markdown'));
+  }
+  const message = 'I finished the form. Read the answers of session ' + (state.sessionId || '') + '.';
+  $('#pickupMsg').textContent = message;
+  $('#pickupCopy').addEventListener('click', () => copyText(message));
   $('#introBox').hidden = true;
   $('#progressBar').style.width = '100%';
+  renderPickup();
+  clearTimeout(pickupTimer);
+  if (!state.delivered) pickupTimer = setTimeout(() => { if (!state.delivered) $('#pickupHint').hidden = false; }, PICKUP_HINT_MS);
+}
+
+function renderPickup() {
+  const line = $('#pickupLine');
+  if (!line) return;
+  line.className = state.delivered ? 'ok' : 'wait';
+  $('.pk-icon', line).textContent = state.delivered ? '✓' : '';
+  $('.pk-text', line).textContent = state.delivered ? 'Your agent has the answers. You can close this tab.' : 'Waiting for your agent to pick them up…';
+  if (state.delivered) {
+    const hint = $('#pickupHint');
+    if (hint) hint.hidden = true;
+  }
+}
+
+function onDelivered() {
+  state.delivered = true;
+  clearTimeout(pickupTimer);
+  renderPickup();
 }
 
 let toastTimer;
@@ -912,9 +997,14 @@ window.addEventListener('beforeunload', () => {
 });
 
 let newCount = 0;
+let es = null;
 function openStream() {
-  let es;
   try { es = new EventSource(base + '/api/events'); } catch { return; }
+  es.addEventListener('delivered', () => {
+    onDelivered();
+    // The server stops right after delivery; do not keep reconnecting.
+    es.close();
+  });
   es.addEventListener('hello', (e) => { const d = JSON.parse(e.data); state.revision = d.revision || state.revision; if (d.status === 'submitted') onRemoteSubmit(); });
   es.addEventListener('state', (e) => { const d = JSON.parse(e.data); state.revision = d.revision || state.revision; if (d.status === 'submitted') onRemoteSubmit(); });
   es.addEventListener('appended', (e) => {
@@ -933,8 +1023,7 @@ function openStream() {
 function onRemoteSubmit() {
   if (state.submitted) return;
   state.submitted = true;
-  $('#foot').hidden = true;
-  mainEl.innerHTML = '<div class="done"><div class="tick">✓</div><h2>Answers sent</h2><p>This form was submitted.</p></div>';
+  showDone(null);
 }
 
 function indexSpec() {
@@ -966,6 +1055,8 @@ async function boot() {
   state.spec = data.spec;
   state.revision = data.revision;
   state.status = data.status;
+  state.sessionId = data.sessionId;
+  state.delivered = !!data.delivered;
   initTheme(state.spec.settings && state.spec.settings.theme);
   document.title = state.spec.title || 'Brainstormform';
   $('#title').textContent = state.spec.title || '';
@@ -992,7 +1083,11 @@ async function boot() {
     }
   } catch { /* ignore */ }
 
-  if (state.status === 'submitted') { onRemoteSubmit(); return; }
+  if (state.status === 'submitted') {
+    onRemoteSubmit();
+    if (!noStream && !state.delivered) openStream();
+    return;
+  }
   render();
   if (!noStream) openStream();
 }

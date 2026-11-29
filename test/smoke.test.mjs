@@ -610,3 +610,30 @@ test('a question then: rule appends follow-ups when its condition matches', asyn
     await fsp.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('repeat submit returns 200 alreadySubmitted and keeps the first answers', async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'bf-repeat-'));
+  const spec = normalizeSpec({ questions: [{ id: 'a', type: 'text', label: 'A' }] });
+  const token = 'rept'.repeat(8);
+  const srv = await startServer({ sessionDir: dir, spec, token });
+  const base = `http://127.0.0.1:${srv.port}/s/${token}`;
+  const send = (value) =>
+    fetch(`${base}/api/submit`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ answers: { a: { type: 'text', value } }, notes: {}, skipped: [], unanswered: [], hidden: [] }),
+    });
+  try {
+    assert.equal((await send('x')).status, 200);
+    const second = await send('y');
+    assert.equal(second.status, 200);
+    assert.equal((await second.json()).alreadySubmitted, true);
+    const stored = JSON.parse(await fsp.readFile(path.join(dir, 'answers.json'), 'utf8'));
+    assert.equal(stored.answers.a.value, 'x');
+    const questions = await (await fetch(`${base}/api/questions`)).json();
+    assert.equal(questions.sessionId, path.basename(dir));
+  } finally {
+    await srv.close();
+    await fsp.rm(dir, { recursive: true, force: true });
+  }
+});
