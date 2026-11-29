@@ -173,9 +173,21 @@ How it behaves:
   origin, so a snippet can never touch the form or its data). HTML, SVG and
   Markdown render; CSS, JS, TypeScript, React/Vue/Svelte show as highlighted code
   only — no compiler is bundled, so keep designs in HTML/CSS.
-- Previews are allowed to load internet images and fonts, and include a CSS reset,
-  a system font stack and Tailwind-style utilities (via the Tailwind Play CDN, so
-  an offline machine simply loses the utility classes).
+- Previews render at a **real device width** — Desktop 1280 px, Tablet 768 px,
+  Mobile 390 px — and are scaled down to fit, so a desktop design shows its
+  desktop layout (Tailwind `lg:` and up) even in a narrow window. The pop-up has a
+  **Full screen** action; on a phone it is always full screen.
+- Inline previews (`alwaysOpen`) size themselves to their content (up to 720 px
+  high, then they scroll). In a narrow column they show the mobile width.
+- Every preview gets a viewport tag. A **fragment** (no `<html>`) gets a body
+  padding and font; plain HTML without `class` attributes also gets a clean
+  classless base style for headings, text, links, buttons, inputs and tables. A
+  fragment that uses `class` attributes gets Tailwind (via the Tailwind Play CDN,
+  so an offline machine loses the utility classes). A **full document** keeps its
+  own styles; only the viewport, `box-sizing`, Tailwind (when it uses classes)
+  and the size reporter are added.
+- Previews may load internet images and fonts. Inline code examples longer than
+  18 lines are folded behind **Show all**; the pop-up code view has line numbers.
 - Markdown uses the same renderer as `intro`/`explanation`; raw HTML stays escaped.
 
 ## Answers output

@@ -35,13 +35,16 @@ export function highlightCode(value, language) {
     classes = ['', 'hl-com', 'hl-tag', 'hl-tag', 'hl-str', 'hl-attr'];
   } else {
     const words = (lang === 'css' ? HL_CSS_KEYWORDS : HL_KEYWORDS).split(',');
+    // JSX/TSX and component files also contain markup tags.
+    const tags = ['jsx', 'tsx', 'vue', 'svelte'].includes(lang) ? '|(<\\/?[A-Za-z][\\w.:-]*|\\/>)' : '';
     re = new RegExp(
       '(\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/)|("(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'|`(?:[^`\\\\]|\\\\.)*`)|\\b(\\d+(?:\\.\\d+)?)\\b|\\b(' +
         words.join('|') +
-        ')\\b',
+        ')\\b' +
+        tags,
       'g',
     );
-    classes = ['', 'hl-com', 'hl-str', 'hl-num', 'hl-key'];
+    classes = ['', 'hl-com', 'hl-str', 'hl-num', 'hl-key', 'hl-tag'];
   }
 
   let out = '';

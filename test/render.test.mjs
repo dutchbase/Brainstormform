@@ -155,3 +155,19 @@ test('progressRecord always returns the full answers, since only narrows changed
   assert.deepEqual(full.answers, { a: 'one', b: 'two' });
   assert.deepEqual(full.changed, ['b']);
 });
+
+test('highlightCode colours a multi-line block comment as one comment', () => {
+  const html = highlightCode('/* a\n b */ const x = 1', 'js');
+  assert.match(html, /<span class="hl-com">\/\* a\n b \*\/<\/span>/);
+});
+
+test('highlightCode keeps a template literal with ${} as one string', () => {
+  assert.match(highlightCode('const s = `a ${b} c`', 'js'), /<span class="hl-str">`a \$\{b\} c`<\/span>/);
+});
+
+test('highlightCode colours JSX tags in tsx and keeps a < b as text', () => {
+  const html = highlightCode('return <Button kind="x" />', 'tsx');
+  assert.match(html, /<span class="hl-tag">&lt;Button<\/span>/);
+  assert.match(html, /<span class="hl-tag">\/&gt;<\/span>/);
+  assert.doesNotMatch(highlightCode('if (a < b) {}', 'tsx'), /hl-tag/);
+});

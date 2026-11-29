@@ -77,15 +77,79 @@ function previewButton(preview, key, cls) {
 function previewInline(preview, key) {
   if (!preview) return '';
   if (preview.render && preview.url) {
-    return '<div class="pv-inline"><iframe sandbox="allow-scripts" src="' + escapeHtml(previewSrc(preview)) +
-      '" title="' + escapeHtml(preview.title || 'Example') + '" loading="lazy"></iframe></div>';
+    return '<div class="pv-inline" data-pv-holder><iframe class="pv-scaled" data-device="auto" sandbox="allow-scripts" src="' + escapeHtml(previewSrc(preview)) +
+      '" title="' + escapeHtml(preview.title || 'Example') + '" loading="lazy"></iframe></div>' + previewButton(preview, key, 'pv-under');
   }
   if (preview.code) {
-    return '<pre class="pv-code wrap" style="margin-top:12px;border:1px solid var(--border);border-radius:var(--radius-sm)"><code>' +
-      highlightCode(preview.code, preview.language) + '</code></pre>';
+    const long = preview.code.split('\n').length > INLINE_CODE_LINES;
+    return '<div class="pv-inline-code' + (long ? ' long' : '') + '"><pre class="pv-code wrap"><code>' +
+      highlightCode(preview.code, preview.language) + '</code></pre>' +
+      (long ? '<button type="button" class="pv-more">Show all</button>' : '') + '</div>';
   }
   return previewButton(preview, key, '');
 }
+
+// Previews render at a real device width and are scaled down to fit, so a
+// desktop design shows its desktop layout even in a narrow column.
+const DEVICE_WIDTH = { desktop: 1280, tablet: 768, mobile: 390 };
+const INLINE_MAX_HEIGHT = 720;
+const INLINE_CODE_LINES = 18;
+const frames = new WeakMap();
+
+function fitFrame(holder, iframe, deviceWidth, contentHeight, mode) {
+  const avail = holder.clientWidth;
+  if (!avail) return;
+  const scale = Math.min(1, avail / deviceWidth);
+  iframe.style.width = deviceWidth + 'px';
+  iframe.style.transform = scale < 1 ? 'scale(' + scale + ')' : '';
+  iframe.style.left = scale < 1 ? '0px' : Math.max(0, (avail - deviceWidth) / 2) + 'px';
+  if (mode === 'fill') {
+    iframe.style.height = holder.clientHeight / scale + 'px';
+    return;
+  }
+  const height = Math.min(contentHeight || 600, INLINE_MAX_HEIGHT / scale);
+  iframe.style.height = height + 'px';
+  holder.style.height = Math.ceil(height * scale) + 'px';
+}
+
+function trackFrame(iframe, holder, device, mode) {
+  const info = frames.get(iframe) || { height: null };
+  Object.assign(info, { holder, device, mode });
+  frames.set(iframe, info);
+  refit(iframe);
+  if (!info.observed && window.ResizeObserver) {
+    info.observed = true;
+    new ResizeObserver(() => refit(iframe)).observe(holder);
+  }
+}
+
+// 'auto' (inline previews): the mobile layout in a narrow column, else desktop.
+function deviceWidth(device, holder) {
+  if (device === 'auto') return holder.clientWidth < 700 ? DEVICE_WIDTH.mobile : DEVICE_WIDTH.desktop;
+  return DEVICE_WIDTH[device] || DEVICE_WIDTH.desktop;
+}
+
+function refit(iframe) {
+  const info = frames.get(iframe);
+  if (info && info.holder) fitFrame(info.holder, iframe, deviceWidth(info.device, info.holder), info.height, info.mode);
+}
+
+function trackInlineFrames(root) {
+  for (const f of root.querySelectorAll('iframe.pv-scaled')) trackFrame(f, f.parentElement, f.dataset.device || 'auto', 'auto');
+}
+
+// Preview documents post their content height (see src/preview.mjs).
+window.addEventListener('message', (e) => {
+  const data = e.data;
+  if (!data || data.type !== 'bf-preview-size' || !Number.isFinite(data.height)) return;
+  for (const f of document.querySelectorAll('iframe.pv-scaled, #pvFrame')) {
+    if (f.contentWindow !== e.source) continue;
+    const info = frames.get(f) || {};
+    info.height = Math.min(4000, Math.max(120, data.height));
+    frames.set(f, info);
+    refit(f);
+  }
+});
 
 function questionHtml(q) {
   const val = state.answers[q.id];
@@ -209,6 +273,7 @@ function render(scroll) {
     : '';
   mainEl.innerHTML = head + '<div class="page anim" id="pageHost" data-dir="' + state.dir + '">' + vis.map(questionHtml).join('') + '</div>';
   mainEl.classList.remove('anim');
+  trackInlineFrames(mainEl);
   updateFooter();
   if (scroll !== false) window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -757,6 +822,13 @@ mainEl.addEventListener('click', (e) => {
   if (t.matches && t.matches('input[type=file]')) return;
   const pvBtn = t.closest('[data-preview]');
   if (pvBtn) { e.preventDefault(); e.stopPropagation(); openPreview(pvBtn.dataset.preview); return; }
+  const more = t.closest('.pv-more');
+  if (more) {
+    const box = more.closest('.pv-inline-code');
+    box.classList.toggle('open');
+    more.textContent = box.classList.contains('open') ? 'Show less' : 'Show all';
+    return;
+  }
   const zone = t.closest('[data-drop]');
   if (zone) { const input = qEl(zone.dataset.drop).querySelector('input[type=file]'); if (input) input.click(); return; }
   const noteBtn = t.closest('[data-note]');
@@ -908,10 +980,19 @@ function setPreviewTab(tab) {
   for (const b of document.querySelectorAll('#previewPanel .pv-tab')) b.classList.toggle('on', b.dataset.pvTab === tab);
   for (const p of document.querySelectorAll('#previewPanel .pv-pane')) p.hidden = p.dataset.pvPane !== tab;
   try { localStorage.setItem(PREVIEW_TAB_KEY, tab); } catch { /* ignore */ }
+  if (tab === 'preview') refit($('#pvFrame'));
 }
 function setPreviewWidth(w) {
-  $('#pvFrame').dataset.w = w;
+  const frame = $('#pvFrame');
+  frame.dataset.w = w;
   for (const b of document.querySelectorAll('#previewPanel .pv-dev')) b.classList.toggle('on', b.dataset.pvWidth === w);
+  if (!$('#previewPanel').hidden) trackFrame(frame, $('#pvStage'), w, 'fill');
+}
+function codeWithLines(code, language) {
+  const lines = String(code).split('\n').length;
+  let gutter = '';
+  for (let i = 1; i <= lines; i++) gutter += i + '\n';
+  return '<span class="pv-gutter" aria-hidden="true">' + gutter + '</span><code id="pvCodeInner">' + highlightCode(code, language) + '</code>';
 }
 function openPreview(key) {
   const preview = state.previews[key];
@@ -919,10 +1000,11 @@ function openPreview(key) {
   currentPreview = preview;
   const canRender = preview.render && !!preview.url;
   $('#pvTitle').textContent = preview.title || 'Example';
-  $('#pvCode').innerHTML = highlightCode(preview.code || '', preview.language);
+  $('#pvCode').innerHTML = codeWithLines(preview.code || '', preview.language);
   const frame = $('#pvFrame');
   frame.removeAttribute('src');
-  setPreviewWidth('desktop');
+  const info = frames.get(frame);
+  if (info) info.height = null;
   $('#pvDevices').hidden = !canRender;
   $('#pvNewTab').hidden = !canRender;
   $('#pvCopy').hidden = !preview.code;
@@ -930,11 +1012,14 @@ function openPreview(key) {
   if (canRender) frame.src = previewSrc(preview);
   setPreviewTab(previewDefaultTab(canRender));
   $('#previewPanel').hidden = false;
+  setPreviewWidth('desktop');
   $('#pvClose').focus();
 }
 function closePreview() {
   if ($('#previewPanel').hidden) return;
   $('#previewPanel').hidden = true;
+  $('.preview-card').classList.remove('full');
+  $('#pvFull').classList.remove('on');
   $('#pvFrame').removeAttribute('src');
   currentPreview = null;
 }
@@ -951,6 +1036,12 @@ $('#pvClose').addEventListener('click', closePreview);
 for (const b of document.querySelectorAll('#previewPanel .pv-tab')) b.addEventListener('click', () => setPreviewTab(b.dataset.pvTab));
 for (const b of document.querySelectorAll('#previewPanel .pv-dev')) b.addEventListener('click', () => setPreviewWidth(b.dataset.pvWidth));
 $('#pvWrap').addEventListener('click', () => { $('#pvWrap').classList.toggle('on'); $('#pvCode').classList.toggle('wrap'); });
+$('#pvFull').addEventListener('click', () => {
+  const full = $('.preview-card').classList.toggle('full');
+  $('#pvFull').classList.toggle('on', full);
+  $('#pvFull').textContent = full ? 'Exit full screen' : 'Full screen';
+  refit($('#pvFrame'));
+});
 $('#pvNewTab').addEventListener('click', () => { if (currentPreview && currentPreview.url) window.open(previewSrc(currentPreview), '_blank', 'noopener'); });
 $('#pvCopy').addEventListener('click', copyPreview);
 
