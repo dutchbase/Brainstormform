@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderMarkdown, renderInlineMarkdown, evaluateShowIf, escapeHtml, allQuestions, compactAnswers, summaryMarkdown, formatAnswers, progressRecord, highlightCode, isRenderableLanguage } from '../src/render.mjs';
+import { renderMarkdown, renderInlineMarkdown, evaluateShowIf, escapeHtml, allQuestions, compactAnswers, summaryMarkdown, formatAnswers, progressRecord, highlightCode, isRenderableLanguage, estimateSeconds, SECONDS_PER_TYPE } from '../src/render.mjs';
 
 test('escapeHtml neutralises tags', () => {
   assert.equal(escapeHtml('<b>x</b>'), '&lt;b&gt;x&lt;/b&gt;');
@@ -154,4 +154,27 @@ test('progressRecord always returns the full answers, since only narrows changed
   const full = progressRecord({ ...base, since: null });
   assert.deepEqual(full.answers, { a: 'one', b: 'two' });
   assert.deepEqual(full.changed, ['b']);
+});
+
+test('highlightCode colours a multi-line block comment as one comment', () => {
+  const html = highlightCode('/* a\n b */ const x = 1', 'js');
+  assert.match(html, /<span class="hl-com">\/\* a\n b \*\/<\/span>/);
+});
+
+test('highlightCode keeps a template literal with ${} as one string', () => {
+  assert.match(highlightCode('const s = `a ${b} c`', 'js'), /<span class="hl-str">`a \$\{b\} c`<\/span>/);
+});
+
+test('highlightCode colours JSX tags in tsx and keeps a < b as text', () => {
+  const html = highlightCode('return <Button kind="x" />', 'tsx');
+  assert.match(html, /<span class="hl-tag">&lt;Button<\/span>/);
+  assert.match(html, /<span class="hl-tag">\/&gt;<\/span>/);
+  assert.doesNotMatch(highlightCode('if (a < b) {}', 'tsx'), /hl-tag/);
+});
+
+test('estimateSeconds sums per type and counts matrix rows', () => {
+  assert.equal(estimateSeconds([{ type: 'single' }, { type: 'textarea' }, { type: 'matrix', rows: ['a', 'b'] }]), 8 + 60 + 20);
+  assert.equal(estimateSeconds([{ type: 'text', preview: { code: 'x' } }]), 35);
+  assert.equal(estimateSeconds([]), 0);
+  assert.equal(SECONDS_PER_TYPE.boolean, 5);
 });

@@ -16,7 +16,31 @@ notifications. Any MCP-capable agent can use it.
 `ask_questions` returns as soon as the form is live unless you pass
 `waitSeconds`, which blocks up to that long for the user to finish.
 `wait_for_answers` accepts `timeoutSeconds` (default 600); pass `0` to return
-immediately and poll instead of blocking.
+immediately and poll instead of blocking. When the user has not pressed Finish
+yet it returns
+
+```json
+{ "status": "open", "sessionId": "bf-…", "url": "…", "answered": 3, "total": 12,
+  "next": "The user has not pressed Finish yet. Call wait_for_answers again with the same sessionId. Do not end your turn." }
+```
+
+and the agent calls it again. `ask_questions` also returns a `next` hint.
+
+### Long waits, cancel and progress
+
+- **Requests run in parallel.** A blocking `wait_for_answers` never holds up
+  `read_answers`, `ping` or a second wait.
+- **Cancel.** `notifications/cancelled` stops a running wait. The session and
+  its answers stay; no response is sent for the cancelled request.
+- **Progress.** When the request has `_meta.progressToken`, the server sends
+  `notifications/progress` every 15 s ("Waiting for the user: 3 of 12
+  answered"), which lets clients that reset their timeout on progress wait longer.
+- **Codex.** Codex stops a tool call after its `tool_timeout_sec` (60 s by
+  default). When the client is Codex, each wait is therefore capped at 50 s,
+  unless the server runs with `mcp --max-wait <seconds>`. `brainstormform setup`
+  writes `--max-wait 1700` together with `tool_timeout_sec = 1800`.
+- **Answers stay.** After Finish the answers stay readable with `read_answers`
+  for 24 h, also when a wait was cancelled or timed out.
 
 To keep responses small, pass `format: "json"` for a compact
 `{ answers: { id: value }, notes? }` map, or `format: "md"` for a Markdown
@@ -41,8 +65,9 @@ as `brainstormform://session/<id>`. It sends:
 - `notifications/resources/updated` when answers change or the session is submitted.
 - `notifications/message` log lines (`progress` / `submitted`).
 
-Clients that do not surface notifications can poll `read_answers` instead — it
-always works.
+Many clients (Codex among them) do not show these notifications to the model.
+Do not rely on them: call `wait_for_answers` again while it returns `open`, or
+poll `read_answers`.
 
 A static `brainstormform://guide` resource returns the full question format, so
 the tool descriptions can stay short. `brainstormform://profile` returns the

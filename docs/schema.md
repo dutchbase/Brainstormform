@@ -11,8 +11,9 @@ A form is a JSON spec. Pass it to `brainstormform ask` (from a file or stdin).
   "settings": {
     "pageSize": 5,                     // questions per page (default 5)
     "theme": "auto",                   // auto | light | dark
-    "submitLabel": "Continue",         // label for the Next button
-    "finishLabel": "Finish",           // label for the Finish button
+    "submitLabel": "Continue",         // label for the Next button (default: in the form language)
+    "finishLabel": "Finish",           // label for the Finish button (default: in the form language)
+    "locale": "nl",                    // form language: "en" or "nl"; default from the profile language
     "scaleStyle": "buttons",           // buttons | slider
     "autoAdvance": false               // advance after a single-choice answer
   },
@@ -25,6 +26,14 @@ A form is a JSON spec. Pass it to `brainstormform ask` (from a file or stdin).
   ]
 }
 ```
+
+**Form language.** The form's own buttons, labels, hints and messages are shown
+in English or Dutch. The language comes from `settings.locale`, else from the
+`language` field of the [user profile](profile.md) (free text such as
+"Nederlands" or "Dutch" works), else from the browser. Write the questions
+themselves in the user's language; answers always reach the agent with the
+same field names.
+
 
 A flat `"questions": [ ... ]` array is also accepted and is wrapped in a single
 category titled after the form.
@@ -51,7 +60,7 @@ Every question needs a `type` and a `label`.
 | --- | --- |
 | `single` | `options`, `allowOther` |
 | `multi` | `options`, `allowOther` |
-| `visual` | `options` with `image`, `multiple` |
+| `visual` | `options` with `image` or a renderable `preview`, `multiple` |
 | `text` / `textarea` | |
 | `number` | `min`, `max` (required), `step` (default 1) |
 | `scale` | `min`, `max`, `scaleLabels` (default 1–5) |
@@ -69,10 +78,17 @@ Options look like:
 { "value": "ios", "label": "iOS", "description": "Optional extra line" }
 ```
 
-For `visual`, each option also needs an `image`: an `https://` URL or a path to a
+For `visual`, each option needs an `image` **or** a renderable `preview`
+(`html`, `svg` or `markdown`). An image is an `https://` URL or a path to a
 local file. Local paths are resolved relative to the directory you run `ask`
 from and must stay inside it; they are served through a safe, whitelisted route
 so the browser never reads arbitrary paths.
+
+**Design compare.** An option with a preview and no image shows a live thumbnail
+of the design in its card (the desktop layout on a wide screen, the mobile
+layout on a phone), so two or three designs sit side by side. Opening one shows
+a pager — previous / next with the arrow keys — and a **Choose this design**
+button that selects the option. See `examples/design-compare.json`.
 
 ### Conditional questions (`showIf`)
 
@@ -130,6 +146,40 @@ browser never reads arbitrary paths.
 { "explanation": "Here is the layout we sketched:\n\n![wireframe](./wireframe.png)" }
 ```
 
+## Recommended answers and "You decide"
+
+Give your advice on a question with `recommended` and a one-sentence
+`recommendedWhy`. Do it on nearly every `single`, `multi`, `visual`, `boolean`
+and `scale` question where a sensible default exists — many users rely on it.
+
+```jsonc
+{ "id": "db", "type": "single", "label": "Which database?",
+  "options": ["PostgreSQL", "MySQL", "SQLite"],
+  "recommended": "PostgreSQL",
+  "recommendedWhy": "Most hosts offer it and it grows with you." }
+```
+
+| Type | `recommended` |
+| --- | --- |
+| `single`, `visual` | one option value |
+| `multi`, `visual` with `multiple` | an array of option values (a single value is wrapped) |
+| `boolean` | `true` or `false` |
+| `scale`, `number` | a number between `min` and `max` |
+| `text`, `textarea` | a text |
+
+Other types reject `recommended`; `recommendedWhy` without `recommended` is an
+error. The form shows a **Recommended** badge on the matching options, an advice
+row with the reason, and a **Use recommended** button. Nothing is pre-filled.
+
+`ask` / `ask_questions` add a `hint` when fewer than 60 % of those questions
+(and at least three) carry a recommendation.
+
+Every question also has a **You decide** choice (turn it off with
+`settings.allowDelegate: false`). It counts as an answer for required questions.
+The ids come back in `delegated` (full and `json` formats) and as "You decide
+(the agent chooses)" in Markdown. Choose an answer for each, then tell the user
+what you chose and why.
+
 ## Code & design examples (`preview`)
 
 An agent can attach a code snippet or a design example so the user can view it as
@@ -173,9 +223,21 @@ How it behaves:
   origin, so a snippet can never touch the form or its data). HTML, SVG and
   Markdown render; CSS, JS, TypeScript, React/Vue/Svelte show as highlighted code
   only — no compiler is bundled, so keep designs in HTML/CSS.
-- Previews are allowed to load internet images and fonts, and include a CSS reset,
-  a system font stack and Tailwind-style utilities (via the Tailwind Play CDN, so
-  an offline machine simply loses the utility classes).
+- Previews render at a **real device width** — Desktop 1280 px, Tablet 768 px,
+  Mobile 390 px — and are scaled down to fit, so a desktop design shows its
+  desktop layout (Tailwind `lg:` and up) even in a narrow window. The pop-up has a
+  **Full screen** action; on a phone it is always full screen.
+- Inline previews (`alwaysOpen`) size themselves to their content (up to 720 px
+  high, then they scroll). In a narrow column they show the mobile width.
+- Every preview gets a viewport tag. A **fragment** (no `<html>`) gets a body
+  padding and font; plain HTML without `class` attributes also gets a clean
+  classless base style for headings, text, links, buttons, inputs and tables. A
+  fragment that uses `class` attributes gets Tailwind (via the Tailwind Play CDN,
+  so an offline machine loses the utility classes). A **full document** keeps its
+  own styles; only the viewport, `box-sizing`, Tailwind (when it uses classes)
+  and the size reporter are added.
+- Previews may load internet images and fonts. Inline code examples longer than
+  18 lines are folded behind **Show all**; the pop-up code view has line numbers.
 - Markdown uses the same renderer as `intro`/`explanation`; raw HTML stays escaped.
 
 ## Answers output

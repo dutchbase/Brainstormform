@@ -44,6 +44,12 @@ Brainstormform is what you use when the questions are the point.
 - **Code and design examples.** Attach a snippet or a design mockup to a
   question, a section or an answer option; open it to see it as code or as a live,
   sandboxed preview sized for desktop, tablet and phone.
+- **Compare designs side by side.** Design options show live thumbnails; open
+  one to page through them at desktop, tablet and phone size and pick one.
+- **Advice when you are not sure.** The agent marks its recommended answer with
+  a reason, and you can answer any question with "You decide".
+- **In your language.** The form's own text follows your profile language
+  (English or Dutch) and shows how many questions there are and how long they take.
 - **Live follow-ups.** The agent reads your answers as you go and can add new
   questions to the same form while you are still filling it in.
 - **Answers as JSON.** Typed and clean, straight into the agent's context. Or ask
@@ -51,8 +57,8 @@ Brainstormform is what you use when the questions are the point.
 - **Personalized questions.** A profile you set once from the ⚙ menu — experience
   level, language, how much detail — is stored locally and shared with every
   agent, so a senior developer and a new vibecoder get questions written for them.
-- **Local by default.** Binds to `127.0.0.1`, random port and token, deleted once
-  read. Nothing leaves the machine.
+- **Local by default.** Binds to `127.0.0.1`, random port and token, removed 24 h
+  after the last change. Nothing leaves the machine.
 
 ## Install
 
@@ -145,8 +151,9 @@ The full format is in [docs/schema.md](docs/schema.md).
 - **No telemetry and no network calls.** Nothing leaves the machine.
 - The server binds `127.0.0.1` only, on a random port, behind a random token.
 - Foreign `Host` headers are rejected; upload sizes are capped.
-- Sessions live in `$XDG_RUNTIME_DIR` and are deleted the moment the agent reads
-  them, unless you ask to keep, export or archive them.
+- Sessions live in `$XDG_RUNTIME_DIR`. When the agent reads the answers the form
+  server stops, but the files stay for 24 h so a late or repeated read still
+  works; then they are removed. `stop <id>` deletes a session at once.
 - Run `brainstormform doctor` to see a health check and the exact paths the tool
   can touch: [what it touches on disk](docs/install.md#what-it-touches-on-disk).
 - Releases publish checksums (`SHA256SUMS`) and are cut from tagged commits.

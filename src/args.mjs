@@ -11,6 +11,7 @@ export const VALUE_FLAGS = new Set([
   'timeout',
   'on-submit',
   'idle-timeout',
+  'max-wait',
   'max-upload',
   'session',
   'format',

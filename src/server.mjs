@@ -8,13 +8,16 @@ import { pathToFileURL } from 'node:url';
 import { fileURLToPath } from 'node:url';
 import { readJson, writeJsonAtomic, sessionDir, openBrowser, readProfile, writeProfile, clearProfile, profilePath } from './session.mjs';
 import { appendFragment, allQuestions, SpecError, normalizeProfile, profileFromAnswers } from './schema.mjs';
-import { evaluateShowIf, renderMarkdown } from './render.mjs';
+import { evaluateShowIf } from './render.mjs';
+import { previewDoc, PREVIEW_CSP } from './preview.mjs';
+import { resolveLocale } from './i18n.mjs';
 import { parseArgs } from './args.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UI_PATH = path.join(__dirname, 'ui.html');
 const UI_JS_PATH = path.join(__dirname, 'ui.js');
 const RENDER_PATH = path.join(__dirname, 'render.mjs');
+const I18N_PATH = path.join(__dirname, 'i18n.mjs');
 const HOST_RE = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
 const MAX_UPLOADS = 200; // ponytail: per-session cap; raise it if bulk uploads matter
 const MIME = {
@@ -71,35 +74,6 @@ function readBody(req, limit) {
 
 const IMAGE_EXT = new Set(Object.keys(MIME));
 const PREVIEW_EXT = new Set(['.html', '.htm', '.svg', '.md', '.markdown', '.css', '.js', '.mjs', '.ts', '.tsx', '.jsx', '.vue', '.svelte', '.txt', '.json']);
-const PREVIEW_CSP =
-  "sandbox allow-scripts; default-src 'none'; img-src https: data:; media-src https: data:; " +
-  "style-src 'unsafe-inline' https:; font-src https: data:; script-src 'unsafe-inline' https:; " +
-  "connect-src https:; base-uri 'none'; form-action 'none'";
-const PREVIEW_HELPERS =
-  '<style>*{box-sizing:border-box}body{margin:0;padding:16px;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Inter,Helvetica,Arial,sans-serif;color:#111;background:#fff}svg{max-width:100%;height:auto}</style>' +
-  '<script src="https://cdn.tailwindcss.com"></script>';
-
-function previewDoc(language, code) {
-  if (language === 'svg') {
-    return '<!doctype html><html><head><meta charset="utf-8">' + PREVIEW_HELPERS +
-      '</head><body style="display:grid;place-items:center;min-height:100vh">' + code + '</body></html>';
-  }
-  if (language === 'markdown') {
-    return '<!doctype html><html><head><meta charset="utf-8">' + PREVIEW_HELPERS +
-      '</head><body>' + renderMarkdown(code) + '</body></html>';
-  }
-  if (/<html[\s>]|<!doctype/i.test(code)) {
-    return /<head[\s>]/i.test(code) ? code.replace(/<head([^>]*)>/i, (m) => m + PREVIEW_HELPERS) : PREVIEW_HELPERS + code;
-  }
-  return '<!doctype html><html><head><meta charset="utf-8">' + PREVIEW_HELPERS + '</head><body>' + code + '</body></html>';
-}
-
-function withTheme(html, dark) {
-  if (!dark) return html;
-  const style = '<style>:root{color-scheme:dark}html,body{background:#0c0e14;color:#edf0f7}</style>';
-  return /<\/body>/i.test(html) ? html.replace(/<\/body>/i, style + '</body>') : html + style;
-}
-
 function buildAssets(spec, token) {
   const root = process.cwd();
   const clientSpec = JSON.parse(JSON.stringify(spec));
@@ -152,7 +126,7 @@ function buildAssets(spec, token) {
     if (preview.alwaysOpen) out.alwaysOpen = true;
     if (preview.theme) out.theme = true;
     if (out.render) {
-      previews.push({ html: previewDoc(preview.language, out.code) });
+      previews.push({ language: preview.language, code: out.code });
       out.url = `/s/${token}/api/preview/${previews.length - 1}`;
     }
     return out;
@@ -184,6 +158,7 @@ export async function startServer({
   token,
   maxUpload = 25 * 1024 * 1024,
   onSubmitted,
+  onDelivered,
   onActivity,
   onSubmitCommand,
   saveProfile = false,
@@ -197,9 +172,12 @@ export async function startServer({
   const uiHtml = await fsp.readFile(UI_PATH, 'utf8');
   const uiJs = await fsp.readFile(UI_JS_PATH, 'utf8');
   const renderSrc = await fsp.readFile(RENDER_PATH, 'utf8');
+  const i18nSrc = await fsp.readFile(I18N_PATH, 'utf8');
 
   let revision = 1;
-  let status = 'open';
+  // A resumed server for an already submitted session must not take a second submit.
+  let status = (await readJson(answersPath, null)) ? 'submitted' : 'open';
+  let deliveredAt = ((await readJson(metaFile, null)) || {}).deliveredAt || null;
   let uploads = 0;
   let progressRevision = (await readJson(progressPath, null) || {}).revision || 0;
   let spec = initialSpec;
@@ -320,6 +298,15 @@ export async function startServer({
       return;
     }
 
+    if (rest[0] === 'app' && rest[1] === 'i18n.mjs' && req.method === 'GET') {
+      res.writeHead(200, {
+        'content-type': 'text/javascript; charset=utf-8',
+        'cache-control': 'no-store',
+      });
+      res.end(i18nSrc);
+      return;
+    }
+
     if (rest[0] === 'app' && rest[1] === 'ui.js' && req.method === 'GET') {
       res.writeHead(200, {
         'content-type': 'text/javascript; charset=utf-8',
@@ -338,7 +325,9 @@ export async function startServer({
     const action = rest[1];
 
     if (action === 'questions' && req.method === 'GET') {
-      sendJson(res, 200, { spec: clientSpec(), revision, status });
+      const profile = await readProfile().catch(() => null);
+      const locale = resolveLocale(spec.settings && spec.settings.locale, profile && profile.language);
+      sendJson(res, 200, { spec: clientSpec(), revision, status, sessionId, delivered: !!deliveredAt, locale });
       return;
     }
 
@@ -449,7 +438,7 @@ export async function startServer({
         'x-content-type-options': 'nosniff',
         'content-security-policy': PREVIEW_CSP,
       });
-      res.end(withTheme(entry.html, dark));
+      res.end(previewDoc(entry.language, entry.code, { dark }));
       return;
     }
 
@@ -478,12 +467,17 @@ export async function startServer({
       track(prev.answers, nextAnswers);
       track(prev.other, payload.other);
       track(prev.notes, payload.notes);
+      const delegated = Array.isArray(payload.delegated) ? payload.delegated.map(String) : [];
+      const before = new Set(Array.isArray(prev.delegated) ? prev.delegated : []);
+      for (const id of delegated) if (!before.has(id)) changed.add(id);
+      for (const id of before) if (!delegated.includes(id)) changed.add(id);
       progressRevision += 1;
       await writeJsonAtomic(progressPath, {
         answers: nextAnswers,
         other: payload.other || {},
         notes: payload.notes && typeof payload.notes === 'object' ? payload.notes : {},
         skipped: Array.isArray(payload.skipped) ? payload.skipped : [],
+        delegated,
         revision: progressRevision,
         changed: [...changed],
         updatedAt: new Date().toISOString(),
@@ -563,7 +557,9 @@ export async function startServer({
 
     if (action === 'submit' && req.method === 'POST') {
       if (status === 'submitted') {
-        sendJson(res, 409, { error: 'already submitted' });
+        // A retry after a lost response must not look like a failure. The first
+        // submission stays; this one is ignored.
+        sendJson(res, 200, { ok: true, alreadySubmitted: true });
         return;
       }
       let body;
@@ -589,6 +585,7 @@ export async function startServer({
         skipped: Array.isArray(payload && payload.skipped) ? payload.skipped : [],
         unanswered: Array.isArray(payload && payload.unanswered) ? payload.unanswered : [],
         hidden: Array.isArray(payload && payload.hidden) ? payload.hidden : [],
+        delegated: Array.isArray(payload && payload.delegated) ? payload.delegated.map(String) : [],
       };
       if (saveProfile) {
         try {
@@ -609,6 +606,15 @@ export async function startServer({
       } catch {
         /* post-response work must not affect the already-sent submission */
       }
+      return;
+    }
+
+    if (action === 'delivered' && req.method === 'POST') {
+      deliveredAt = new Date().toISOString();
+      await syncMeta({ deliveredAt });
+      broadcast('delivered', { deliveredAt });
+      sendJson(res, 200, { ok: true });
+      if (onDelivered) onDelivered();
       return;
     }
 
@@ -687,6 +693,8 @@ async function runDaemon() {
     token: meta.token,
     maxUpload,
     onActivity: () => touch(),
+    // Let the open form show "your agent has the answers" before we stop.
+    onDelivered: () => setTimeout(shutdown, 1500),
     onSubmitCommand: meta.onSubmit,
     saveProfile: meta.saveProfile === true,
   });
@@ -704,14 +712,10 @@ async function runDaemon() {
     closing = true;
     clearTimeout(timer);
     // Give an in-flight submit response a moment to flush before closeAllConnections
-    // tears the socket down: `wait` resolves on answers.json and may stop us right away.
+    // tears the socket down. The session files stay: answers must remain readable
+    // after the server is gone; pruneSessions removes them after 24 h.
     setTimeout(() => {
-      close().finally(async () => {
-        if (!meta.keep && !meta.out && !meta.archive) {
-          await fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
-        }
-        process.exit(0);
-      });
+      close().finally(() => process.exit(0));
     }, 200);
   }
 

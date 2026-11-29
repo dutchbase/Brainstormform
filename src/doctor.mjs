@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { detectAgents, binPaths } from './agents.mjs';
+import { detectAgents, binPaths, codexEntryIssues, entryPathIssues } from './agents.mjs';
 import { sessionsRoot, stateRoot, configRoot } from './session.mjs';
 
 export function permissionsList() {
@@ -109,8 +109,20 @@ export async function runDoctor({ version } = {}) {
     }
     try {
       const text = await fsp.readFile(agent.configPath, 'utf8');
-      if (agent.strategy === 'json') JSON.parse(text);
-      add('agent:' + agent.id, true, agent.configPath);
+      let issues;
+      if (agent.strategy === 'json') {
+        const entry = (JSON.parse(text)[agent.section] || {})[agent.key];
+        issues = entry ? entryPathIssues(entry) : ['missing entry'];
+      } else {
+        issues = codexEntryIssues(text);
+      }
+      if (issues.length === 1 && issues[0] === 'missing entry') {
+        add('agent:' + agent.id, true, agent.configPath + ' (no brainstormform entry; run `brainstormform setup` to add it)');
+      } else if (issues.length) {
+        add('agent:' + agent.id, false, agent.configPath + ' (' + issues.join('; ') + ') — run `brainstormform setup`');
+      } else {
+        add('agent:' + agent.id, true, agent.configPath);
+      }
     } catch (err) {
       add('agent:' + agent.id, false, agent.configPath + ' (' + err.message + ')');
     }

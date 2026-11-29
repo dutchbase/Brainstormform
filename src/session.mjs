@@ -92,12 +92,15 @@ export async function readJson(file, fallback) {
 }
 
 export async function writeJsonAtomic(file, value) {
-  const tmp = `${file}.tmp`;
+  // A unique temp name per write: the server and an agent process can both
+  // write meta.json, and a shared name would let one rename steal the other's.
+  const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(value, null, 2));
   await fsp.rename(tmp, file);
 }
 
 export async function createSession(spec, { keep, out, commit, archive, onSubmit, saveProfile } = {}) {
+  await pruneSessions().catch(() => {});
   const id = newSessionId();
   const dir = sessionDir(id);
   await fsp.mkdir(path.join(dir, 'uploads'), { recursive: true });
@@ -147,7 +150,7 @@ export async function startDetachedServer(id, { open, idleTimeout, maxUpload } =
   return meta;
 }
 
-export async function waitForAnswers(id, { timeoutMs = 600000, pollMs = 1000 } = {}) {
+export async function waitForAnswers(id, { timeoutMs = 600000, pollMs = 1000, signal } = {}) {
   const dir = sessionDir(id);
   const file = path.join(dir, 'answers.json');
   const start = Date.now();
@@ -162,8 +165,11 @@ export async function waitForAnswers(id, { timeoutMs = 600000, pollMs = 1000 } =
     fsw = null;
   }
 
+  const aborted = signal ? new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true })) : null;
+
   try {
     while (true) {
+      if (signal && signal.aborted) return { answers: null, dir, meta, error: 'cancelled' };
       const answers = await readJson(file, null);
       if (answers) return { answers, dir, meta };
 
@@ -184,6 +190,7 @@ export async function waitForAnswers(id, { timeoutMs = 600000, pollMs = 1000 } =
           else setTimeout(resolve, pollMs);
         }),
         sleep(wait),
+        ...(aborted ? [aborted] : []),
       ]);
     }
   } finally {
@@ -317,6 +324,69 @@ export async function stopSession(id) {
     for (let i = 0; i < 20 && isAlive(meta.pid); i++) await sleep(25);
   }
   await fsp.rm(dir, { recursive: true, force: true });
+}
+
+// Close a session after its answers reached the agent: stop the form server but
+// keep every file, so a later `get`/`read_answers` still returns the answers.
+// The live server records `deliveredAt` itself (one writer for meta.json) and
+// tells the open form; without a live server we record it here.
+export async function closeSession(id) {
+  const file = metaPath(id);
+  const meta = await readJson(file, null);
+  if (!meta) return;
+  const alive = !!(meta.pid && isAlive(meta.pid));
+  let told = false;
+  if (alive && meta.url) {
+    try {
+      const res = await fetch(meta.url + '/api/delivered', { method: 'POST', signal: AbortSignal.timeout(1000) });
+      told = res.ok;
+    } catch {
+      told = false;
+    }
+  }
+  if (told) return;
+  if (!meta.deliveredAt) await writeJsonAtomic(file, { ...meta, deliveredAt: new Date().toISOString() });
+  if (alive) {
+    try {
+      process.kill(meta.pid, 'SIGTERM');
+    } catch {
+      /* already gone */
+    }
+  }
+}
+
+export const SESSION_RETENTION_MS = 24 * 60 * 60 * 1000;
+
+// Remove sessions whose server is gone and that did not change for maxAgeMs.
+export async function pruneSessions({ maxAgeMs = SESSION_RETENTION_MS, now = Date.now() } = {}) {
+  const root = sessionsRoot();
+  let ids;
+  try {
+    ids = await fsp.readdir(root);
+  } catch {
+    return [];
+  }
+  const removed = [];
+  for (const id of ids) {
+    if (!/^bf-[a-z0-9-]+$/i.test(id)) continue;
+    const dir = path.join(root, id);
+    let stat;
+    try {
+      stat = await fsp.stat(path.join(dir, 'meta.json'));
+    } catch {
+      try {
+        stat = await fsp.stat(dir);
+      } catch {
+        continue;
+      }
+    }
+    if (now - stat.mtimeMs < maxAgeMs) continue;
+    const meta = await readJson(path.join(dir, 'meta.json'), null);
+    if (meta && meta.pid && isAlive(meta.pid)) continue;
+    await fsp.rm(dir, { recursive: true, force: true });
+    removed.push(id);
+  }
+  return removed;
 }
 
 export async function listSessions() {

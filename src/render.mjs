@@ -35,13 +35,16 @@ export function highlightCode(value, language) {
     classes = ['', 'hl-com', 'hl-tag', 'hl-tag', 'hl-str', 'hl-attr'];
   } else {
     const words = (lang === 'css' ? HL_CSS_KEYWORDS : HL_KEYWORDS).split(',');
+    // JSX/TSX and component files also contain markup tags.
+    const tags = ['jsx', 'tsx', 'vue', 'svelte'].includes(lang) ? '|(<\\/?[A-Za-z][\\w.:-]*|\\/>)' : '';
     re = new RegExp(
       '(\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/)|("(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'|`(?:[^`\\\\]|\\\\.)*`)|\\b(\\d+(?:\\.\\d+)?)\\b|\\b(' +
         words.join('|') +
-        ')\\b',
+        ')\\b' +
+        tags,
       'g',
     );
-    classes = ['', 'hl-com', 'hl-str', 'hl-num', 'hl-key'];
+    classes = ['', 'hl-com', 'hl-str', 'hl-num', 'hl-key', 'hl-tag'];
   }
 
   let out = '';
@@ -182,6 +185,20 @@ export function isVisible(question, answers) {
   return evaluateShowIf(question && question.showIf, answers);
 }
 
+// Rough seconds a person needs per question type (matrix: per row), used for the
+// "about N min" hint at the top of the form.
+export const SECONDS_PER_TYPE = { single: 8, boolean: 5, multi: 12, visual: 15, scale: 6, number: 8, text: 25, textarea: 60, file: 30, rank: 20, matrix: 10 };
+
+export function estimateSeconds(questions) {
+  let total = 0;
+  for (const q of questions || []) {
+    const per = SECONDS_PER_TYPE[q.type] || 10;
+    total += q.type === 'matrix' ? per * ((q.rows && q.rows.length) || 1) : per;
+    if (q.preview) total += 10;
+  }
+  return total;
+}
+
 export function allQuestions(spec) {
   return spec.categories.flatMap((category) => category.questions);
 }
@@ -207,6 +224,7 @@ export function compactAnswers(record) {
   const out = { answers };
   const notes = source.notes && Object.keys(source.notes).length ? source.notes : undefined;
   if (notes) out.notes = notes;
+  if (Array.isArray(source.delegated) && source.delegated.length) out.delegated = source.delegated;
   return out;
 }
 
@@ -221,18 +239,19 @@ export function summaryMarkdown(spec, record) {
   const source = record || {};
   const answers = source.answers || {};
   const notes = source.notes || {};
+  const delegated = new Set(Array.isArray(source.delegated) ? source.delegated : []);
   const lines = ['# ' + (spec.title || 'Brainstorm'), '', '_Submitted ' + new Date().toLocaleString() + '_', ''];
   for (const category of spec.categories) {
     const visible = category.questions.filter((q) => {
       const value = unwrap(answers[q.id]);
       const hidden = source.hidden && source.hidden.includes(q.id);
-      return !hidden && (value !== undefined || notes[q.id]);
+      return !hidden && (value !== undefined || notes[q.id] || delegated.has(q.id));
     });
     if (!visible.length) continue;
     lines.push('## ' + category.title, '');
     for (const q of visible) {
       lines.push('**' + (q.label || q.id) + '**');
-      lines.push(renderValue(unwrap(answers[q.id])));
+      lines.push(delegated.has(q.id) ? '_You decide (the agent chooses)_' : renderValue(unwrap(answers[q.id])));
       if (notes[q.id]) lines.push('_Note: ' + notes[q.id] + '_');
       lines.push('');
     }
@@ -265,5 +284,6 @@ export function progressRecord({ sessionId, status, revision, url, progress, fin
     other: p.other || {},
     notes: (final && final.notes) || p.notes || {},
     skipped: p.skipped || [],
+    delegated: (final && final.delegated) || p.delegated || [],
   };
 }

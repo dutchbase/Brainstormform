@@ -1,0 +1,56 @@
+{
+  "title": "Pick a landing page design",
+  "intro": "Three directions for the course landing page. Open a design to see it at desktop, tablet and mobile size, and use the arrows to compare.",
+  "settings": { "pageSize": 3 },
+  "questions": [
+    {
+      "id": "direction",
+      "type": "visual",
+      "label": "Which design direction do you prefer?",
+      "required": true,
+      "recommended": "clean",
+      "recommendedWhy": "It loads fast, reads well on phones and puts the sign-up button first.",
+      "options": [
+        {
+          "value": "clean",
+          "label": "Clean and calm",
+          "description": "Lots of white space, one clear call to action.",
+          "preview": {
+            "title": "Clean and calm",
+            "code": "<!doctype html><html lang=\"en\"><head><title>Clean</title></head><body class=\"bg-white text-slate-900 font-sans\"><header class=\"max-w-6xl mx-auto px-6 py-5 flex items-center justify-between\"><span class=\"font-semibold text-lg\">VA Academy</span><nav class=\"hidden md:flex gap-8 text-sm text-slate-600\"><a href=\"#\">Course</a><a href=\"#\">Jobs</a><a href=\"#\">Pricing</a></nav><a href=\"#\" class=\"rounded-full bg-slate-900 text-white text-sm px-4 py-2\">Sign up</a></header><main class=\"max-w-6xl mx-auto px-6 pt-16 pb-24 grid gap-12 lg:grid-cols-2 items-center\"><div><p class=\"text-sm font-medium text-emerald-700 mb-4\">New cohort starts 6 January</p><h1 class=\"text-4xl md:text-6xl font-bold tracking-tight leading-tight\">Become a virtual assistant in 8 weeks</h1><p class=\"mt-6 text-lg text-slate-600 max-w-xl\">Learn the skills clients pay for, build a portfolio and get access to our jobs platform.</p><div class=\"mt-8 flex flex-wrap gap-3\"><a href=\"#\" class=\"rounded-full bg-emerald-600 text-white px-6 py-3 font-medium\">Start the free lesson</a><a href=\"#\" class=\"rounded-full border border-slate-300 px-6 py-3 font-medium\">See the program</a></div></div><div class=\"rounded-3xl bg-emerald-50 aspect-[4/3] grid place-items-center text-emerald-800 text-xl font-medium\">Course preview</div></main></body></html>"
+          }
+        },
+        {
+          "value": "bold",
+          "label": "Bold and dark",
+          "description": "Big type, dark background, strong contrast.",
+          "preview": {
+            "title": "Bold and dark",
+            "code": "<!doctype html><html lang=\"en\"><head><title>Bold</title></head><body class=\"bg-zinc-950 text-white font-sans\"><header class=\"max-w-6xl mx-auto px-6 py-5 flex items-center justify-between\"><span class=\"font-black tracking-tight text-xl\">VA/ACADEMY</span><a href=\"#\" class=\"bg-yellow-300 text-zinc-950 font-bold px-4 py-2\">Join now</a></header><main class=\"max-w-6xl mx-auto px-6 pt-20 pb-24\"><h1 class=\"text-5xl md:text-8xl font-black uppercase leading-none\">Work from<br><span class=\"text-yellow-300\">anywhere.</span></h1><div class=\"mt-12 grid gap-6 md:grid-cols-3\"><div class=\"border border-zinc-800 p-6\"><p class=\"text-4xl font-black\">8</p><p class=\"text-zinc-400 mt-2\">weeks of training</p></div><div class=\"border border-zinc-800 p-6\"><p class=\"text-4xl font-black\">1,200+</p><p class=\"text-zinc-400 mt-2\">graduates</p></div><div class=\"border border-zinc-800 p-6\"><p class=\"text-4xl font-black\">Jobs</p><p class=\"text-zinc-400 mt-2\">platform access included</p></div></div></main></body></html>"
+          }
+        },
+        {
+          "value": "friendly",
+          "label": "Warm and friendly",
+          "description": "Soft colours, rounded shapes, a personal tone.",
+          "preview": {
+            "title": "Warm and friendly",
+            "code": "<!doctype html><html lang=\"en\"><head><title>Friendly</title></head><body class=\"bg-orange-50 text-stone-800 font-sans\"><main class=\"max-w-5xl mx-auto px-6 py-16 text-center\"><span class=\"inline-block rounded-full bg-orange-200 text-orange-900 text-sm px-4 py-1\">Hi! We are VA Academy</span><h1 class=\"mt-6 text-4xl md:text-6xl font-extrabold\">Your new job, from your kitchen table</h1><p class=\"mt-6 text-lg text-stone-600 max-w-2xl mx-auto\">A friendly course for people who want flexible work. No experience needed: we take you step by step.</p><a href=\"#\" class=\"mt-8 inline-block rounded-2xl bg-orange-500 text-white font-semibold px-8 py-4 shadow-lg\">Try a free lesson</a><div class=\"mt-14 grid gap-4 sm:grid-cols-3 text-left\"><div class=\"rounded-2xl bg-white p-5 shadow\"><p class=\"font-semibold\">Short lessons</p><p class=\"text-stone-600 text-sm mt-1\">15 minutes a day.</p></div><div class=\"rounded-2xl bg-white p-5 shadow\"><p class=\"font-semibold\">Real clients</p><p class=\"text-stone-600 text-sm mt-1\">Practice with real tasks.</p></div><div class=\"rounded-2xl bg-white p-5 shadow\"><p class=\"font-semibold\">A community</p><p class=\"text-stone-600 text-sm mt-1\">Help when you need it.</p></div></div></main></body></html>"
+          }
+        }
+      ]
+    },
+    {
+      "id": "cta",
+      "type": "single",
+      "label": "What should the main button do?",
+      "recommended": "lesson",
+      "recommendedWhy": "A free lesson lowers the step for new visitors.",
+      "options": [
+        { "value": "lesson", "label": "Start a free lesson" },
+        { "value": "signup", "label": "Create an account" },
+        { "value": "call", "label": "Book a call" }
+      ]
+    }
+  ]
+}

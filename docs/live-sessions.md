@@ -79,9 +79,14 @@ event stream; the form then only reflects the questions present at load.
   session for another round.
 - **Finish is always available**, on any page, because the form can grow while
   the user answers.
-- **Drafts are ephemeral.** `progress.json` lives in the session directory and is
-  deleted with it. Only the final answers follow your `--keep` / `--out` /
-  `--archive` settings.
+- **Answers stay readable for 24 h.** When the agent gets the final answers
+  (`wait`, `get`, `progress`, `read_answers`), the form server stops but the
+  session files stay. A second read, or a read after the agent missed the
+  submit, still returns the answers. Sessions whose server is gone are removed
+  24 h after their last change (`progress.json` with them). Only the final
+  answers follow your `--keep` / `--out` / `--archive` settings.
+- **The form shows real delivery.** After Finish the form says the answers are
+  saved, then shows when the agent has picked them up.
 - **Notes.** Every question accepts an optional free-text note. Notes are saved
   like answers, returned in the `notes` map keyed by question id, and are the
   right place for the user to qualify an answer or say why no option fits.

@@ -6,7 +6,6 @@ import path from 'node:path';
 import fsp from 'node:fs/promises';
 import { normalizeSpec, normalizeFragment, SpecError, seedDefaults } from '../src/schema.mjs';
 import { startServer } from '../src/server.mjs';
-import { handle as mcpHandle } from '../src/mcp.mjs';
 import { createSession, waitForAnswers, stopSession, sessionDir, exportSession, assertSafeDest, profilePath, readProfile, writeProfile, clearProfile } from '../src/session.mjs';
 
 test('normalizeSpec wraps flat questions and applies defaults', () => {
@@ -323,33 +322,6 @@ test('server does not rewrite a local explanation image outside the working dire
   }
 });
 
-test('mcp: initialize, tools/list, resources, ping and errors', async () => {
-  const init = await mcpHandle({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26' } });
-  assert.equal(init.result.protocolVersion, '2025-03-26');
-  assert.equal(init.result.serverInfo.name, 'brainstormform');
-  assert.ok(init.result.capabilities.resources);
-
-  const list = await mcpHandle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-  assert.deepEqual(
-    list.result.tools.map((t) => t.name),
-    ['ask_questions', 'read_answers', 'add_questions', 'wait_for_answers', 'get_profile'],
-  );
-
-  assert.deepEqual(
-    (await mcpHandle({ jsonrpc: '2.0', id: 3, method: 'resources/list' })).result.resources.map((r) => r.uri),
-    ['brainstormform://guide', 'brainstormform://profile'],
-  );
-  const guide = await mcpHandle({ jsonrpc: '2.0', id: 6, method: 'resources/read', params: { uri: 'brainstormform://guide' } });
-  assert.match(guide.result.contents[0].text, /question format/i);
-  const profRes = await mcpHandle({ jsonrpc: '2.0', id: 7, method: 'resources/read', params: { uri: 'brainstormform://profile' } });
-  assert.equal(typeof profRes.result.contents[0].text, 'string');
-  const profTool = await mcpHandle({ jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'get_profile', arguments: {} } });
-  assert.match(profTool.result.content[0].text, /configured/);
-  assert.deepEqual((await mcpHandle({ jsonrpc: '2.0', id: 4, method: 'ping' })).result, {});
-  assert.equal((await mcpHandle({ jsonrpc: '2.0', id: 5, method: 'nope' })).error.code, -32601);
-  assert.equal(await mcpHandle({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
-});
-
 test('scale step must be positive and maxFiles is clamped to at least one', () => {
   assert.throws(() => normalizeSpec({ questions: [{ type: 'scale', label: 's', step: 0 }] }), SpecError);
   assert.throws(() => normalizeSpec({ questions: [{ type: 'scale', label: 's', step: -1 }] }), SpecError);
@@ -637,4 +609,39 @@ test('a question then: rule appends follow-ups when its condition matches', asyn
     await srv.close();
     await fsp.rm(dir, { recursive: true, force: true });
   }
+});
+
+test('repeat submit returns 200 alreadySubmitted and keeps the first answers', async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'bf-repeat-'));
+  const spec = normalizeSpec({ questions: [{ id: 'a', type: 'text', label: 'A' }] });
+  const token = 'rept'.repeat(8);
+  const srv = await startServer({ sessionDir: dir, spec, token });
+  const base = `http://127.0.0.1:${srv.port}/s/${token}`;
+  const send = (value) =>
+    fetch(`${base}/api/submit`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ answers: { a: { type: 'text', value } }, notes: {}, skipped: [], unanswered: [], hidden: [] }),
+    });
+  try {
+    assert.equal((await send('x')).status, 200);
+    const second = await send('y');
+    assert.equal(second.status, 200);
+    assert.equal((await second.json()).alreadySubmitted, true);
+    const stored = JSON.parse(await fsp.readFile(path.join(dir, 'answers.json'), 'utf8'));
+    assert.equal(stored.answers.a.value, 'x');
+    const questions = await (await fetch(`${base}/api/questions`)).json();
+    assert.equal(questions.sessionId, path.basename(dir));
+  } finally {
+    await srv.close();
+    await fsp.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('visual option accepts a renderable preview instead of an image', () => {
+  const spec = normalizeSpec({ questions: [{ type: 'visual', label: 'v', options: [{ value: 'a', preview: '<h1>A</h1>' }] }] });
+  assert.equal(spec.categories[0].questions[0].options[0].preview.render, true);
+  assert.equal(spec.categories[0].questions[0].options[0].image, undefined);
+  assert.throws(() => normalizeSpec({ questions: [{ type: 'visual', label: 'v', options: [{ value: 'a', preview: { language: 'ts', code: 'x' } }] }] }), /needs an image or a renderable preview/);
+  assert.throws(() => normalizeSpec({ questions: [{ type: 'visual', label: 'v', options: [{ value: 'a' }] }] }), SpecError);
 });

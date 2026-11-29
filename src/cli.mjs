@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { normalizeSpec, schemaText, guideText, VERSION, SpecError, normalizeProfile, profileSummary } from './schema.mjs';
+import { normalizeSpec, schemaText, guideText, VERSION, SpecError, normalizeProfile, profileSummary, recommendationHint } from './schema.mjs';
 import { formatAnswers, progressRecord } from './render.mjs';
 import { parseArgs } from './args.mjs';
 import {
@@ -11,6 +11,7 @@ import {
   startDetachedServer,
   waitForAnswers,
   stopSession,
+  closeSession,
   keepSession,
   exportSession,
   archiveSession,
@@ -88,7 +89,7 @@ async function deliver(id, answers, meta, format) {
     process.stderr.write('brainstormform: archived at ' + result.dir + '\n');
   }
   const spec = await readJson(path.join(sessionDir(id), 'questions.json'), null);
-  await stopSession(id);
+  await closeSession(id);
   emit(spec || { title: (meta && meta.title) || '', categories: [] }, output, format);
 }
 
@@ -150,6 +151,7 @@ async function cmdAsk(args) {
     profileHint: profile
       ? 'Tailor your questions to this profile. Run `brainstormform profile` for the full details.'
       : 'No profile yet. Run `brainstormform ask --preset profile --save-profile` first so questions can be tailored to the user.',
+    ...(recommendationHint(spec) ? { hint: recommendationHint(spec) } : {}),
   });
   process.stderr.write(
     'brainstormform: form is live. The user can answer at their own pace.\n' +
@@ -198,6 +200,8 @@ async function cmdProgress(args) {
   if (!meta) return fail('unknown session "' + id + '".', 1);
   const progress = (await readJson(path.join(dir, 'progress.json'), null)) || { answers: {}, other: {}, notes: {}, skipped: [] };
   const final = await readJson(path.join(dir, 'answers.json'), null);
+  // Reading the final answers counts as delivery: stop the form server (files stay).
+  if (final && !meta.deliveredAt) await closeSession(id);
   const since = args.since !== undefined ? Number(args.since) : null;
   const hasSince = Number.isFinite(since);
   const record = progressRecord({
@@ -544,7 +548,7 @@ export async function main(argv) {
       return 0;
     case 'mcp': {
       const { runMcp } = await import('./mcp.mjs');
-      await runMcp();
+      await runMcp({ maxWait: args['max-wait'] !== undefined ? Number(args['max-wait']) : undefined });
       return undefined;
     }
     case 'help':

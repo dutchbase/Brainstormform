@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import fsp from 'node:fs/promises';
-import { mergeJsonSection, mergeCodexToml, detectAgents, opencodeEntry, applyConfig } from '../src/agents.mjs';
+import { mergeJsonSection, mergeCodexToml, detectAgents, opencodeEntry, applyConfig, codexEntryIssues, entryPathIssues } from '../src/agents.mjs';
 
 const BIN = '/opt/brainstormform';
 const NODE = '/usr/bin/node';
@@ -38,7 +38,7 @@ test('mergeCodexToml appends, preserves and replaces a block', () => {
   const appended = mergeCodexToml('model = "gpt-5"\n', { binPath: BIN, nodePath: NODE });
   assert.match(appended.text, /model = "gpt-5"/);
   assert.match(appended.text, /\[mcp_servers\.brainstormform\]/);
-  assert.match(appended.text, new RegExp(`args = \\["${BIN}", "mcp"\\]`));
+  assert.match(appended.text, new RegExp(`args = \\["${BIN}", "mcp", "--max-wait", "1700"\\]`));
 
   const replaced = mergeCodexToml(
     appended.text + '\n[other]\nkey = 1\n',
@@ -74,4 +74,27 @@ test('applyConfig routes by strategy', () => {
   const opencode = detectAgents({ home: '/nonexistent' }).find((a) => a.id === 'opencode');
   const json = applyConfig(opencode, '', BIN, NODE);
   assert.equal(JSON.parse(json.text).mcp.brainstormform.type, 'local');
+});
+
+test('mergeCodexToml writes tool_timeout_sec and --max-wait', () => {
+  const { text } = mergeCodexToml('', { binPath: '/b', nodePath: '/n' });
+  assert.match(text, /tool_timeout_sec = 1800/);
+  assert.match(text, /"--max-wait", "1700"/);
+  assert.deepEqual(codexEntryIssues(text, () => true), []);
+});
+
+test('codexEntryIssues reports a missing path and a missing timeout', () => {
+  const toml = '[mcp_servers.brainstormform]\ncommand = "/old/node"\nargs = ["/b", "mcp"]\n';
+  assert.deepEqual(codexEntryIssues(toml, (p) => p !== '/old/node'), ['tool_timeout_sec missing', 'missing path: /old/node']);
+});
+
+test('codexEntryIssues reports a missing entry and a low timeout', () => {
+  assert.deepEqual(codexEntryIssues('model = "x"\n', () => true), ['missing entry']);
+  const low = '[mcp_servers.brainstormform]\ncommand = "/n"\nargs = ["/b", "mcp"]\ntool_timeout_sec = 60\n[other]\nx = 1\n';
+  assert.deepEqual(codexEntryIssues(low, () => true), ['tool_timeout_sec below 600']);
+});
+
+test('entryPathIssues checks absolute paths in JSON entries', () => {
+  assert.deepEqual(entryPathIssues({ command: '/n', args: ['/b', 'mcp'] }, (p) => p === '/n'), ['missing path: /b']);
+  assert.deepEqual(entryPathIssues({ type: 'local', command: ['/n', '/b', 'mcp'] }, () => true), []);
 });

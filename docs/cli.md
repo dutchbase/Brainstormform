@@ -104,9 +104,13 @@ brainstormform install-skill --dir ./skills        # anywhere
 | Command | Purpose |
 | --- | --- |
 | `list` | Active and finished sessions |
-| `stop <id>` | Kill the server and delete the session |
+| `stop <id>` | Kill the server and delete the session at once |
 | `resume <id>` | Restart the server for a session whose process exited |
 | `cleanup` | Remove dead, unsubmitted sessions |
+
+Reading the final answers (`wait`, `get`, `progress` after Finish) stops the form
+server but keeps the session files for 24 h, so `get <id>` keeps working. Old
+sessions whose server is gone are removed automatically when a new one starts.
 
 ## profile
 

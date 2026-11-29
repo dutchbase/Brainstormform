@@ -79,13 +79,16 @@ function normalizeOptions(input, where) {
     if (value == null) throw new SpecError(`${where}.options[${i}] needs a "value".`);
     const out = { value: String(value), label: String(text) };
     if (opt && typeof opt === 'object' && opt.description != null) out.description = String(opt.description);
-    if (input.type === 'visual') {
-      const image = opt && typeof opt === 'object' ? opt.image : undefined;
-      if (image == null) throw new SpecError(`${where}.options[${i}].image is required for type "visual".`);
-      out.image = String(image);
-    }
     if (opt && typeof opt === 'object' && opt.preview !== undefined) {
       out.preview = normalizePreview(opt.preview, `${where}.options[${i}]`);
+    }
+    if (input.type === 'visual') {
+      // A design option can show a picture or a live preview of the design itself.
+      const image = opt && typeof opt === 'object' ? opt.image : undefined;
+      if (image != null) out.image = String(image);
+      else if (!(out.preview && out.preview.render)) {
+        throw new SpecError(`${where}.options[${i}] needs an image or a renderable preview (html, svg or markdown) for type "visual".`);
+      }
     }
     return out;
   });
@@ -126,6 +129,61 @@ function normalizeShowIf(input, where, earlierIds) {
   }
   if ('answered' in input) return { question, op: 'answered', value: input.answered !== false };
   throw new SpecError(`${where}.showIf needs one of: equals, not, in, contains, answered.`);
+}
+
+// The agent's advice for a question: a value the user can take with one click.
+function normalizeRecommended(value, q, where) {
+  const options = (q.options || []).map((o) => String(o.value));
+  const single = q.type === 'single' || (q.type === 'visual' && !q.multiple);
+  const multiple = q.type === 'multi' || (q.type === 'visual' && q.multiple);
+  if (single) {
+    if (!options.includes(String(value))) throw new SpecError(`${where}.recommended "${value}" is not one of the option values.`);
+    return String(value);
+  }
+  if (multiple) {
+    const list = (Array.isArray(value) ? value : [value]).map(String);
+    if (!list.length || list.some((v) => !options.includes(v))) throw new SpecError(`${where}.recommended must list option values.`);
+    return list;
+  }
+  if (q.type === 'boolean') {
+    if (typeof value !== 'boolean') throw new SpecError(`${where}.recommended must be true or false.`);
+    return value;
+  }
+  if (q.type === 'scale' || q.type === 'number') {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < q.min || n > q.max) throw new SpecError(`${where}.recommended must be a number between ${q.min} and ${q.max}.`);
+    return n;
+  }
+  if (q.type === 'text' || q.type === 'textarea') {
+    if (typeof value !== 'string' || !value.trim()) throw new SpecError(`${where}.recommended must be a non-empty string.`);
+    return value;
+  }
+  throw new SpecError(`${where}: recommended is not supported for type "${q.type}".`);
+}
+
+// Question types where the agent can (and should) usually recommend an answer.
+const RECOMMENDABLE = new Set(['single', 'multi', 'visual', 'boolean', 'scale']);
+
+export function recommendationCoverage(spec) {
+  let eligible = 0;
+  let withRecommendation = 0;
+  for (const category of spec.categories || []) {
+    for (const q of category.questions || []) {
+      if (!RECOMMENDABLE.has(q.type)) continue;
+      eligible++;
+      if (q.recommended !== undefined) withRecommendation++;
+    }
+  }
+  return { eligible, withRecommendation };
+}
+
+export const RECOMMEND_HINT =
+  'Add "recommended" (with a one-sentence "recommendedWhy") to more questions: give your advice wherever you have a sensible default. The user relies on it and can always pick something else or answer "You decide".';
+
+// A hint for the agent when it recommends too few answers; null when coverage is fine.
+export function recommendationHint(spec) {
+  const { eligible, withRecommendation } = recommendationCoverage(spec);
+  return eligible >= 3 && withRecommendation / eligible < 0.6 ? RECOMMEND_HINT : null;
 }
 
 function normalizeQuestion(input, where, state) {
@@ -214,6 +272,14 @@ function normalizeQuestion(input, where, state) {
 
   if (input.preview !== undefined) q.preview = normalizePreview(input.preview, where);
 
+  if (input.recommended !== undefined) q.recommended = normalizeRecommended(input.recommended, q, where);
+  if (input.recommendedWhy != null) {
+    if (q.recommended === undefined) throw new SpecError(`${where}.recommendedWhy needs "recommended".`);
+    const why = String(input.recommendedWhy);
+    if (why.length > 500) throw new SpecError(`${where}.recommendedWhy must be at most 500 characters.`);
+    q.recommendedWhy = why;
+  }
+
   state.seen.add(id);
   return q;
 }
@@ -261,11 +327,19 @@ export function normalizeSpec(input) {
   const settings = {
     pageSize: Number.isFinite(rawSettings.pageSize) ? Math.max(1, Math.floor(rawSettings.pageSize)) : 5,
     theme: rawSettings.theme === 'light' || rawSettings.theme === 'dark' ? rawSettings.theme : 'auto',
-    submitLabel: rawSettings.submitLabel != null ? String(rawSettings.submitLabel) : 'Continue',
-    finishLabel: rawSettings.finishLabel != null ? String(rawSettings.finishLabel) : 'Finish',
     scaleStyle: rawSettings.scaleStyle === 'slider' ? 'slider' : 'buttons',
     autoAdvance: rawSettings.autoAdvance === true,
+    allowDelegate: rawSettings.allowDelegate !== false,
   };
+  // Without explicit labels the form uses its own words in the form language.
+  if (rawSettings.submitLabel != null) settings.submitLabel = String(rawSettings.submitLabel);
+  if (rawSettings.finishLabel != null) settings.finishLabel = String(rawSettings.finishLabel);
+  if (rawSettings.locale != null) {
+    if (typeof rawSettings.locale !== 'string' || !rawSettings.locale.trim() || rawSettings.locale.length > 40) {
+      throw new SpecError('settings.locale must be a language name or tag, e.g. "nl" or "Nederlands".');
+    }
+    settings.locale = rawSettings.locale.trim();
+  }
 
   const state = { seen: new Set(), count: 0, categoryCount: 0 };
   const categoryIds = new Set();
@@ -341,8 +415,10 @@ export const SPEC_SCHEMA = {
         theme: { enum: ['auto', 'light', 'dark'], default: 'auto' },
         submitLabel: { type: 'string' },
         finishLabel: { type: 'string' },
+        locale: { type: 'string', description: 'Language of the form buttons and labels, e.g. "nl"; defaults to the profile language' },
         scaleStyle: { enum: ['buttons', 'slider'], default: 'buttons' },
         autoAdvance: { type: 'boolean', default: false },
+        allowDelegate: { type: 'boolean', default: true, description: 'Show a "You decide" choice on every question' },
       },
       additionalProperties: false,
     },
@@ -386,6 +462,8 @@ export const SPEC_SCHEMA = {
         label: { type: 'string' },
         intro: { type: 'string', description: 'Markdown help text' },
         explanation: { type: 'string', description: 'Markdown context shown with the question; supports links and images' },
+        recommended: { description: 'Your advised answer: an option value (array for multi), true/false, a number or a text. Shown as "Recommended" with a one-click "Use recommended".' },
+        recommendedWhy: { type: 'string', maxLength: 500, description: 'One plain sentence: why you recommend it' },
         content: { type: 'string', description: 'Alias for explanation' },
         preview: { $ref: '#/definitions/preview' },
         required: { type: 'boolean', default: false },
@@ -427,7 +505,7 @@ export const SPEC_SCHEMA = {
               value: {},
               label: { type: 'string' },
               description: { type: 'string' },
-              image: { type: 'string', description: 'visual only: https URL or local file path' },
+              image: { type: 'string', description: 'visual only: https URL or local file path; or give a renderable preview instead' },
               preview: { $ref: '#/definitions/preview' },
             },
           },
@@ -550,8 +628,8 @@ The full format is also served as the brainstormform://guide resource.
 ## Spec format
 
 Top level: title, intro (Markdown), settings { pageSize, theme, submitLabel,
-finishLabel, scaleStyle, autoAdvance }, and either categories: [{ title, intro?,
-questions: [...] }] or a flat questions: [...].
+finishLabel, scaleStyle, autoAdvance, locale, allowDelegate }, and either
+categories: [{ title, intro?, questions: [...] }] or a flat questions: [...].
 
 Question:
 - type: one of ${QUESTION_TYPES.join(', ')}
@@ -569,12 +647,23 @@ Question:
 - then: { question, equals | not | in | contains | answered, add: [...] } appends
   follow-up questions to the live form the moment the condition first matches
 - single/multi: options [{ value, label?, description? }], allowOther?
-- visual: options [{ value, label?, description?, image }] where image is https URL or local path
+- visual: options [{ value, label?, description?, image | preview }] where image is an https URL or
+  local path; an option with a renderable preview (html/svg/markdown) and no image shows a live
+  thumbnail of the design, so the user can compare designs side by side
 - number/scale: min, max, step?, scaleLabels?
 - file: accept?, multiple?, maxFiles?
 - matrix: rows + columns, each [{ value, label? }] or plain strings; answer is { row: column }
 - rank: options [{ value, label? }] (at least two); answer is the ordered value array
 - text/textarea: placeholder?
+- recommended + recommendedWhy: your advice. Give it on nearly every single,
+  multi, visual, boolean and scale question where a sensible default exists:
+  recommended is an option value (an array for multi), true/false, a number in
+  range, or a text; recommendedWhy is one plain sentence. The user sees a
+  "Recommended" badge, your reason, and a "Use recommended" button.
+
+Every question also has a **You decide** choice (settings.allowDelegate:false
+turns it off). The ids the user left to you come back in "delegated": pick a
+sensible answer for each, then tell the user what you chose and why.
 
 Every question also accepts a free-text **note** from the user, returned in
 "notes" keyed by question id. Encourage the user to add one when none of the

@@ -6,7 +6,31 @@ All notable changes to Brainstormform are documented here. The format is based o
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-29
+
 ### Added
+
+- **Recommended answers.** Questions take `recommended` and a one-sentence
+  `recommendedWhy`. The form shows a **Recommended** badge, the reason and a
+  **Use recommended** button; nothing is pre-filled. `ask` / `ask_questions`
+  return a `hint` when too few questions carry a recommendation.
+- **"You decide".** Every question has a choice to leave it to the agent
+  (`settings.allowDelegate`, default on). The ids come back in `delegated`.
+- **Design compare.** A `visual` option can carry a renderable `preview`
+  instead of an `image`; its card shows a live thumbnail. The preview pop-up
+  pages through the designs and has a **Choose this design** button. See
+  `examples/design-compare.json`.
+- **Form in your language.** All form text is in English or Dutch, from
+  `settings.locale`, the profile `language`, or the browser (`src/i18n.mjs`).
+- **Question count and time estimate** under the title ("12 questions · about
+  4 min").
+- **Honest finish screen.** After Finish the form shows "Answers saved", then
+  "Your agent has the answers" only when an agent reads them. After 20 s without
+  a read it shows a message to send to the agent.
+- **MCP progress and cancel.** `notifications/progress` while waiting (when the
+  client sends a `progressToken`), and `notifications/cancelled` stops a wait.
+- **`doctor`** reports a missing or low Codex `tool_timeout_sec` and configured
+  paths that no longer exist (for example after a Node upgrade).
 
 - **Code & design examples (`preview`).** An agent can attach a snippet or a
   design example to a question, a category or a single option. A **View example**
@@ -22,6 +46,29 @@ All notable changes to Brainstormform are documented here. The format is based o
 
 ### Fixed
 
+- **Answers no longer get lost after Finish.** The MCP server handled one request
+  at a time, so a blocking `wait_for_answers` held up every later call. When a
+  client gave up on a wait (Codex does after 60 s), its retries queued behind
+  it, and the old wait later consumed and deleted the answers. Requests now run
+  in parallel, and reading the answers stops the form server but keeps the files
+  for 24 h, so a second or late `read_answers` / `get` still works.
+- **Codex now notices the submit.** `brainstormform setup` writes
+  `tool_timeout_sec = 1800` and `--max-wait 1700` for Codex. Without
+  `--max-wait`, Codex waits return "open" after 50 s with a `next` hint, and the
+  skill tells every agent to call `wait_for_answers` again while the form is open.
+- **A lost submit response no longer looks like a failure.** The form retries a
+  submit three times; a repeat submit returns 200 (`alreadySubmitted`). If the
+  server is gone, the form offers to copy or download the answers.
+- **Examples render properly.** The preview pop-up was capped at 340 px wide by a
+  dialog style; it now uses the full width, with a Full screen action. Previews
+  render at real device widths (1280 / 768 / 390 px) and scale to fit, inline
+  previews size to their content, documents always get a viewport tag and a
+  valid head, and plain-HTML fragments get clean base styles.
+- **The background no longer repeats** on long pages: the glow is one fixed
+  layer instead of a body gradient that tiled per viewport height.
+- **Polished, responsive glass UI**: two-row footer on phones without sideways
+  scroll, visible focus rings, tab keys and a focus trap in dialogs, better
+  contrast, SVG icons, and option labels (not values) on the review page.
 - **`read_answers` / `progress --since` no longer hides earlier answers.** A read
   could return a partial or empty `answers` map when the agent passed `since`,
   which looked like the first answers had been lost. `answers`/`other`/`notes`
