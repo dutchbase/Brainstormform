@@ -8,7 +8,8 @@ import { pathToFileURL } from 'node:url';
 import { fileURLToPath } from 'node:url';
 import { readJson, writeJsonAtomic, sessionDir, openBrowser, readProfile, writeProfile, clearProfile, profilePath } from './session.mjs';
 import { appendFragment, allQuestions, SpecError, normalizeProfile, profileFromAnswers } from './schema.mjs';
-import { evaluateShowIf, renderMarkdown } from './render.mjs';
+import { evaluateShowIf } from './render.mjs';
+import { previewDoc, PREVIEW_CSP } from './preview.mjs';
 import { parseArgs } from './args.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -71,35 +72,6 @@ function readBody(req, limit) {
 
 const IMAGE_EXT = new Set(Object.keys(MIME));
 const PREVIEW_EXT = new Set(['.html', '.htm', '.svg', '.md', '.markdown', '.css', '.js', '.mjs', '.ts', '.tsx', '.jsx', '.vue', '.svelte', '.txt', '.json']);
-const PREVIEW_CSP =
-  "sandbox allow-scripts; default-src 'none'; img-src https: data:; media-src https: data:; " +
-  "style-src 'unsafe-inline' https:; font-src https: data:; script-src 'unsafe-inline' https:; " +
-  "connect-src https:; base-uri 'none'; form-action 'none'";
-const PREVIEW_HELPERS =
-  '<style>*{box-sizing:border-box}body{margin:0;padding:16px;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Inter,Helvetica,Arial,sans-serif;color:#111;background:#fff}svg{max-width:100%;height:auto}</style>' +
-  '<script src="https://cdn.tailwindcss.com"></script>';
-
-function previewDoc(language, code) {
-  if (language === 'svg') {
-    return '<!doctype html><html><head><meta charset="utf-8">' + PREVIEW_HELPERS +
-      '</head><body style="display:grid;place-items:center;min-height:100vh">' + code + '</body></html>';
-  }
-  if (language === 'markdown') {
-    return '<!doctype html><html><head><meta charset="utf-8">' + PREVIEW_HELPERS +
-      '</head><body>' + renderMarkdown(code) + '</body></html>';
-  }
-  if (/<html[\s>]|<!doctype/i.test(code)) {
-    return /<head[\s>]/i.test(code) ? code.replace(/<head([^>]*)>/i, (m) => m + PREVIEW_HELPERS) : PREVIEW_HELPERS + code;
-  }
-  return '<!doctype html><html><head><meta charset="utf-8">' + PREVIEW_HELPERS + '</head><body>' + code + '</body></html>';
-}
-
-function withTheme(html, dark) {
-  if (!dark) return html;
-  const style = '<style>:root{color-scheme:dark}html,body{background:#0c0e14;color:#edf0f7}</style>';
-  return /<\/body>/i.test(html) ? html.replace(/<\/body>/i, style + '</body>') : html + style;
-}
-
 function buildAssets(spec, token) {
   const root = process.cwd();
   const clientSpec = JSON.parse(JSON.stringify(spec));
@@ -152,7 +124,7 @@ function buildAssets(spec, token) {
     if (preview.alwaysOpen) out.alwaysOpen = true;
     if (preview.theme) out.theme = true;
     if (out.render) {
-      previews.push({ html: previewDoc(preview.language, out.code) });
+      previews.push({ language: preview.language, code: out.code });
       out.url = `/s/${token}/api/preview/${previews.length - 1}`;
     }
     return out;
@@ -452,7 +424,7 @@ export async function startServer({
         'x-content-type-options': 'nosniff',
         'content-security-policy': PREVIEW_CSP,
       });
-      res.end(withTheme(entry.html, dark));
+      res.end(previewDoc(entry.language, entry.code, { dark }));
       return;
     }
 
