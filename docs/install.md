@@ -69,8 +69,19 @@ claude mcp add brainstormform -- node /abs/path/to/bin/brainstormform mcp
 ```toml
 [mcp_servers.brainstormform]
 command = "node"
-args = ["/abs/path/to/bin/brainstormform", "mcp"]
+args = ["/abs/path/to/bin/brainstormform", "mcp", "--max-wait", "1700"]
+tool_timeout_sec = 1800
 ```
+
+Codex stops an MCP tool call after `tool_timeout_sec`, 60 seconds by default.
+That is too short for `wait_for_answers` while someone fills in a form, so the
+call would fail and Codex would not notice the submit. `tool_timeout_sec = 1800`
+lets a wait run up to 30 minutes, and `--max-wait 1700` makes the server return
+"still open" a little before that, so the agent calls again. Without
+`--max-wait`, the server caps each Codex wait at 50 seconds. `brainstormform
+doctor` reports a missing or low `tool_timeout_sec`, and paths in any agent
+config that no longer exist (for example after a Node upgrade); run
+`brainstormform setup` again to fix both.
 
 **opencode** (`opencode.json`)
 

@@ -31,11 +31,18 @@ export function mergeJsonSection(text, { section, key, entry }) {
   return { text: JSON.stringify(obj, null, 2) + '\n', changed: before !== JSON.stringify(entry) };
 }
 
+// Codex stops an MCP tool call after tool_timeout_sec (60 s by default), which
+// is too short for a user filling in a form. Give it a long timeout and let the
+// server wait a little less than that before it returns "still open".
+export const CODEX_TOOL_TIMEOUT_SEC = 1800;
+export const CODEX_MAX_WAIT_SEC = 1700;
+
 export function mergeCodexToml(text, { binPath, nodePath }) {
   const block = [
     '[mcp_servers.brainstormform]',
     `command = ${JSON.stringify(nodePath)}`,
-    `args = [${JSON.stringify(binPath)}, "mcp"]`,
+    `args = [${JSON.stringify(binPath)}, "mcp", "--max-wait", "${CODEX_MAX_WAIT_SEC}"]`,
+    `tool_timeout_sec = ${CODEX_TOOL_TIMEOUT_SEC}`,
   ];
   const source = String(text || '');
   const lines = source.split('\n');
@@ -52,6 +59,40 @@ export function mergeCodexToml(text, { binPath, nodePath }) {
   const next = [...lines.slice(0, start), ...block, '', ...lines.slice(end)];
   const out = next.join('\n').replace(/\n{3,}/g, '\n\n').replace(/\n*$/, '\n');
   return { text: out, changed: true };
+}
+
+const isAbsolutePath = (value) => typeof value === 'string' && (value.startsWith('/') || /^[A-Za-z]:[\\/]/.test(value));
+
+// Absolute paths in an MCP entry that no longer exist (e.g. a Node version
+// directory removed by an upgrade).
+export function entryPathIssues(entry, exists = fs.existsSync) {
+  if (!entry || typeof entry !== 'object') return [];
+  const parts = [...(Array.isArray(entry.command) ? entry.command : [entry.command]), ...(Array.isArray(entry.args) ? entry.args : [])];
+  return parts.filter(isAbsolutePath).filter((p) => !exists(p)).map((p) => 'missing path: ' + p);
+}
+
+// Problems with the brainstormform block in a Codex config.toml.
+export function codexEntryIssues(text, exists = fs.existsSync) {
+  const lines = String(text || '').split('\n');
+  const start = lines.findIndex((line) => line.trim() === '[mcp_servers.brainstormform]');
+  if (start === -1) return ['missing entry'];
+  let end = start + 1;
+  while (end < lines.length && !/^\s*\[/.test(lines[end])) end++;
+  const values = {};
+  for (const line of lines.slice(start + 1, end)) {
+    const match = line.match(/^\s*([A-Za-z_]+)\s*=\s*(.+?)\s*$/);
+    if (!match) continue;
+    try {
+      values[match[1]] = JSON.parse(match[2]);
+    } catch {
+      values[match[1]] = match[2];
+    }
+  }
+  const issues = [];
+  const timeout = Number(values.tool_timeout_sec);
+  if (values.tool_timeout_sec === undefined) issues.push('tool_timeout_sec missing');
+  else if (!Number.isFinite(timeout) || timeout < 600) issues.push('tool_timeout_sec below 600');
+  return issues.concat(entryPathIssues({ command: values.command, args: values.args }, exists));
 }
 
 export function skillDirs(home, configHome) {
