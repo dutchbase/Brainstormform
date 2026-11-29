@@ -547,7 +547,7 @@ export async function main(argv) {
       return 0;
     case 'mcp': {
       const { runMcp } = await import('./mcp.mjs');
-      await runMcp();
+      await runMcp({ maxWait: args['max-wait'] !== undefined ? Number(args['max-wait']) : undefined });
       return undefined;
     }
     case 'help':

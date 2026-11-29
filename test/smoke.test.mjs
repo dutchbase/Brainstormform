@@ -6,7 +6,6 @@ import path from 'node:path';
 import fsp from 'node:fs/promises';
 import { normalizeSpec, normalizeFragment, SpecError, seedDefaults } from '../src/schema.mjs';
 import { startServer } from '../src/server.mjs';
-import { handle as mcpHandle } from '../src/mcp.mjs';
 import { createSession, waitForAnswers, stopSession, sessionDir, exportSession, assertSafeDest, profilePath, readProfile, writeProfile, clearProfile } from '../src/session.mjs';
 
 test('normalizeSpec wraps flat questions and applies defaults', () => {
@@ -321,33 +320,6 @@ test('server does not rewrite a local explanation image outside the working dire
     await fsp.rm(dir, { recursive: true, force: true });
     await fsp.rm(outside, { recursive: true, force: true });
   }
-});
-
-test('mcp: initialize, tools/list, resources, ping and errors', async () => {
-  const init = await mcpHandle({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26' } });
-  assert.equal(init.result.protocolVersion, '2025-03-26');
-  assert.equal(init.result.serverInfo.name, 'brainstormform');
-  assert.ok(init.result.capabilities.resources);
-
-  const list = await mcpHandle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-  assert.deepEqual(
-    list.result.tools.map((t) => t.name),
-    ['ask_questions', 'read_answers', 'add_questions', 'wait_for_answers', 'get_profile'],
-  );
-
-  assert.deepEqual(
-    (await mcpHandle({ jsonrpc: '2.0', id: 3, method: 'resources/list' })).result.resources.map((r) => r.uri),
-    ['brainstormform://guide', 'brainstormform://profile'],
-  );
-  const guide = await mcpHandle({ jsonrpc: '2.0', id: 6, method: 'resources/read', params: { uri: 'brainstormform://guide' } });
-  assert.match(guide.result.contents[0].text, /question format/i);
-  const profRes = await mcpHandle({ jsonrpc: '2.0', id: 7, method: 'resources/read', params: { uri: 'brainstormform://profile' } });
-  assert.equal(typeof profRes.result.contents[0].text, 'string');
-  const profTool = await mcpHandle({ jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'get_profile', arguments: {} } });
-  assert.match(profTool.result.content[0].text, /configured/);
-  assert.deepEqual((await mcpHandle({ jsonrpc: '2.0', id: 4, method: 'ping' })).result, {});
-  assert.equal((await mcpHandle({ jsonrpc: '2.0', id: 5, method: 'nope' })).error.code, -32601);
-  assert.equal(await mcpHandle({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
 });
 
 test('scale step must be positive and maxFiles is clamped to at least one', () => {

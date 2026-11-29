@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import os from 'node:os';
@@ -23,6 +23,16 @@ const {
   isAlive,
   sleep,
 } = await import('../src/session.mjs');
+
+// Stop every form server these tests started, also when a test failed half way.
+after(async () => {
+  const root = path.join(process.env.XDG_RUNTIME_DIR, 'brainstormform');
+  for (const id of await fsp.readdir(root).catch(() => [])) {
+    const meta = await readJson(path.join(root, id, 'meta.json'), null);
+    if (meta && meta.pid && isAlive(meta.pid)) process.kill(meta.pid, 'SIGTERM');
+  }
+  await fsp.rm(process.env.XDG_RUNTIME_DIR, { recursive: true, force: true });
+});
 
 const spec = () => normalizeSpec({ questions: [{ id: 'a', type: 'text', label: 'A' }] });
 

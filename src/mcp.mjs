@@ -48,6 +48,59 @@ const resourceUri = (sessionId) => `brainstormform://session/${sessionId}`;
 
 const watchers = new Map();
 
+// Codex cuts an MCP tool call off after its tool_timeout_sec (60 s by default),
+// so a long blocking wait never returns there. Unless the server was started
+// with --max-wait (setup does that together with a longer tool_timeout_sec),
+// Codex waits are capped below that limit and the agent calls again.
+const CODEX_WAIT_CAP = 50;
+const NEXT_AFTER_ASK =
+  'Give the user the url. Then call wait_for_answers({ sessionId }) and repeat it until it returns the answers.';
+const NEXT_AFTER_OPEN_WAIT =
+  'The user has not pressed Finish yet. Call wait_for_answers again with the same sessionId. Do not end your turn.';
+
+let clientName;
+let maxWaitSeconds;
+
+export function waitCap(name, maxWait) {
+  if (Number.isFinite(maxWait) && maxWait > 0) return maxWait;
+  if (/codex/i.test(String(name || ''))) return CODEX_WAIT_CAP;
+  return Infinity;
+}
+
+function progressInterval() {
+  const ms = Number(process.env.BRAINSTORMFORM_PROGRESS_MS);
+  return Number.isFinite(ms) && ms > 0 ? ms : 15000;
+}
+
+async function answeredCount(sessionId) {
+  const progress = await readJson(path.join(sessionDir(sessionId), 'progress.json'), null);
+  return progress && progress.answers ? Object.keys(progress.answers).length : 0;
+}
+
+// Wait for Finish, sending MCP progress notifications while the client listens.
+async function waitWithProgress(sessionId, timeoutSeconds, ctx = {}) {
+  const seconds = Math.min(timeoutSeconds, waitCap(clientName, maxWaitSeconds));
+  let timer = null;
+  if (ctx.progress) {
+    const start = Date.now();
+    const meta = await readJson(path.join(sessionDir(sessionId), 'meta.json'), null);
+    const total = meta && meta.questionCount;
+    timer = setInterval(async () => {
+      const elapsed = Math.round((Date.now() - start) / 100) / 10;
+      const answered = await answeredCount(sessionId);
+      ctx.progress(elapsed, `Waiting for the user: ${answered} of ${total} answered`);
+    }, progressInterval());
+  }
+  try {
+    return await waitForAnswers(sessionId, {
+      timeoutMs: Number.isFinite(seconds) ? Math.max(0, seconds) * 1000 : 600000,
+      signal: ctx.signal,
+    });
+  } finally {
+    if (timer) clearInterval(timer);
+  }
+}
+
 function notify(level, data, uri) {
   send({ jsonrpc: '2.0', method: 'notifications/message', params: { level, logger: 'brainstormform', data } });
   if (uri) send({ jsonrpc: '2.0', method: 'notifications/resources/updated', params: { uri } });
@@ -154,7 +207,7 @@ const WAIT_SCHEMA = {
   required: ['sessionId'],
 };
 
-async function callAsk(args) {
+async function callAsk(args, ctx = {}) {
   const { open = true, waitSeconds = 0, keep = false, saveAsProfile = false, preset, ...spec } = args || {};
   let input = spec;
   if (preset) {
@@ -174,10 +227,10 @@ async function callAsk(args) {
   const { id } = await createSession(normalized, { keep, saveProfile: saveAsProfile });
   const meta = await startDetachedServer(id, { open, idleTimeout: 3600 });
   startWatch(id);
-  const info = { sessionId: id, url: meta.url, status: 'open', profile: profileSummary(await readProfile()) };
+  const info = { sessionId: id, url: meta.url, status: 'open', profile: profileSummary(await readProfile()), next: NEXT_AFTER_ASK };
 
   if (waitSeconds > 0) {
-    const { answers, meta: latest } = await waitForAnswers(id, { timeoutMs: waitSeconds * 1000 });
+    const { answers, meta: latest } = await waitWithProgress(id, waitSeconds, ctx);
     if (answers) return textResult(await finish(id, answers, { ...latest, keep }));
   }
   return textResult(info);
@@ -235,30 +288,38 @@ async function callAdd(args) {
   return textResult(body);
 }
 
-async function callWait(args) {
+async function callWait(args, ctx = {}) {
   const sessionId = args && args.sessionId;
   if (!sessionId) return textResult('sessionId is required', true);
-  const timeoutSeconds = args.timeoutSeconds === undefined ? 600 : Number(args.timeoutSeconds);
-  const { answers, meta, error } = await waitForAnswers(sessionId, {
-    timeoutMs: Number.isFinite(timeoutSeconds) ? Math.max(0, timeoutSeconds) * 1000 : 600000,
-  });
+  const requested = args.timeoutSeconds === undefined ? 600 : Number(args.timeoutSeconds);
+  const timeoutSeconds = Number.isFinite(requested) ? Math.max(0, requested) : 600;
+  const { answers, meta, error } = await waitWithProgress(sessionId, timeoutSeconds, ctx);
   if (answers) return textResult(await finish(sessionId, answers, meta, (args && args.format) || 'full'));
   if (error === 'unknown-session') return textResult('Unknown session "' + sessionId + '".', true);
   if (error === 'server-exited') return textResult('Session "' + sessionId + '" ended before submission.', true);
-  return textResult({ status: 'open', sessionId, url: meta && meta.url });
+  if (error === 'cancelled') return textResult({ status: 'cancelled', sessionId });
+  return textResult({
+    status: 'open',
+    sessionId,
+    url: meta && meta.url,
+    answered: await answeredCount(sessionId),
+    total: meta && meta.questionCount,
+    next: NEXT_AFTER_OPEN_WAIT,
+  });
 }
 
-export async function handle(msg) {
+export async function handle(msg, ctx = {}) {
   if (!msg || typeof msg !== 'object' || msg.id === undefined) return null;
   const { id, method, params } = msg;
   if (method === 'initialize') {
+    clientName = params && params.clientInfo && params.clientInfo.name;
     const requested = params && params.protocolVersion;
     return ok(id, {
       protocolVersion: PROTOCOL_VERSIONS.includes(requested) ? requested : DEFAULT_PROTOCOL,
       capabilities: { tools: { listChanged: false }, resources: { listChanged: true, subscribe: false } },
       serverInfo: { name: 'brainstormform', version: VERSION },
       instructions:
-        'ask_questions opens a live browser form. Answers are saved as the user types: poll read_answers, append follow-ups with add_questions, and call wait_for_answers to block until the user presses Finish.',
+        'ask_questions opens a live browser form. Answers are saved as the user types: poll read_answers, append follow-ups with add_questions, and call wait_for_answers to block until the user presses Finish. If wait_for_answers returns status "open", call it again; do not end your turn while the form is open. After Finish the answers stay readable with read_answers for 24 h.',
     });
   }
   if (method === 'tools/list') {
@@ -283,7 +344,7 @@ export async function handle(msg) {
         },
         {
           name: 'wait_for_answers',
-          description: 'Block until the user presses Finish, then return the final answers and close the session. Accepts format:"json"|"md".',
+          description: 'Block until the user presses Finish, then return the final answers and close the session. If it returns status "open", call it again with the same sessionId — never end your turn while the form is open. Accepts format:"json"|"md".',
           inputSchema: WAIT_SCHEMA,
         },
         {
@@ -325,10 +386,10 @@ export async function handle(msg) {
     const name = params && params.name;
     const args = (params && params.arguments) || {};
     try {
-      if (name === 'ask_questions') return ok(id, await callAsk(args));
+      if (name === 'ask_questions') return ok(id, await callAsk(args, ctx));
       if (name === 'read_answers') return ok(id, await callRead(args));
       if (name === 'add_questions') return ok(id, await callAdd(args));
-      if (name === 'wait_for_answers' || name === 'get_answers') return ok(id, await callWait(args));
+      if (name === 'wait_for_answers' || name === 'get_answers') return ok(id, await callWait(args, ctx));
       if (name === 'get_profile') return ok(id, await callGetProfile());
       return ok(id, textResult('Unknown tool "' + name + '"', true));
     } catch (err) {
@@ -339,9 +400,38 @@ export async function handle(msg) {
   return error(id, -32601, 'Method not found: ' + method);
 }
 
-export function runMcp() {
+export function runMcp({ maxWait } = {}) {
+  maxWaitSeconds = Number.isFinite(maxWait) && maxWait > 0 ? maxWait : undefined;
   const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
-  let chain = Promise.resolve();
+  // Every request runs on its own: a blocking wait_for_answers must never hold up
+  // a read_answers, a ping or a retried wait (a client that gave up on the first
+  // wait would otherwise queue every later call behind it).
+  const inflight = new Map();
+  const pending = new Set();
+
+  async function respond(m) {
+    const hasId = m && typeof m === 'object' && m.id !== undefined && m.id !== null;
+    const controller = new AbortController();
+    if (hasId) inflight.set(m.id, controller);
+    const token = m && m.params && m.params._meta && m.params._meta.progressToken;
+    const ctx = {
+      signal: controller.signal,
+      progress:
+        token !== undefined && token !== null
+          ? (progress, message) =>
+              send({ jsonrpc: '2.0', method: 'notifications/progress', params: { progressToken: token, progress, message } })
+          : undefined,
+    };
+    try {
+      const response = await handle(m, ctx).catch((err) =>
+        error(hasId ? m.id : null, -32603, 'Internal error: ' + (err && err.message ? err.message : String(err))),
+      );
+      // A cancelled request gets no response (MCP cancellation rules).
+      return controller.signal.aborted ? null : response;
+    } finally {
+      if (hasId && inflight.get(m.id) === controller) inflight.delete(m.id);
+    }
+  }
 
   rl.on('line', (line) => {
     const trimmed = line.trim();
@@ -354,23 +444,31 @@ export function runMcp() {
       return;
     }
     const messages = Array.isArray(msg) ? msg : [msg];
-    chain = chain.then(async () => {
-      const responses = [];
-      for (const m of messages) {
-        const response = await handle(m).catch((err) =>
-          error(m && m.id !== undefined ? m.id : null, -32603, 'Internal error: ' + (err && err.message ? err.message : String(err))),
-        );
-        if (response) responses.push(response);
+    const work = [];
+    for (const m of messages) {
+      if (m && m.method === 'notifications/cancelled') {
+        const controller = inflight.get(m.params && m.params.requestId);
+        if (controller) controller.abort();
+      } else {
+        work.push(m);
       }
-      if (responses.length === 1) send(responses[0]);
-      else if (responses.length > 1) send(responses);
+    }
+    if (!work.length) return;
+    const run = Promise.all(work.map(respond)).then((responses) => {
+      const out = responses.filter(Boolean);
+      if (out.length === 1) send(out[0]);
+      else if (out.length > 1) send(out);
     });
+    pending.add(run);
+    run.finally(() => pending.delete(run));
   });
 
   return new Promise((resolve) => {
     rl.on('close', () => {
       for (const watcher of watchers.values()) watcher.close();
-      chain.finally(resolve);
+      // Nobody can read a response once stdin is closed: stop the waits.
+      for (const controller of inflight.values()) controller.abort();
+      Promise.allSettled([...pending]).finally(resolve);
     });
   });
 }

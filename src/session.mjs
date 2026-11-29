@@ -150,7 +150,7 @@ export async function startDetachedServer(id, { open, idleTimeout, maxUpload } =
   return meta;
 }
 
-export async function waitForAnswers(id, { timeoutMs = 600000, pollMs = 1000 } = {}) {
+export async function waitForAnswers(id, { timeoutMs = 600000, pollMs = 1000, signal } = {}) {
   const dir = sessionDir(id);
   const file = path.join(dir, 'answers.json');
   const start = Date.now();
@@ -165,8 +165,11 @@ export async function waitForAnswers(id, { timeoutMs = 600000, pollMs = 1000 } =
     fsw = null;
   }
 
+  const aborted = signal ? new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true })) : null;
+
   try {
     while (true) {
+      if (signal && signal.aborted) return { answers: null, dir, meta, error: 'cancelled' };
       const answers = await readJson(file, null);
       if (answers) return { answers, dir, meta };
 
@@ -187,6 +190,7 @@ export async function waitForAnswers(id, { timeoutMs = 600000, pollMs = 1000 } =
           else setTimeout(resolve, pollMs);
         }),
         sleep(wait),
+        ...(aborted ? [aborted] : []),
       ]);
     }
   } finally {
