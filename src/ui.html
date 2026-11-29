@@ -46,7 +46,7 @@
   .icon-btn:active{transform:scale(.94)}
   .progress{height:4px}
   .progress > i{display:block; height:100%; width:100%; transform:scaleX(0); transform-origin:left; background:linear-gradient(90deg,var(--accent),var(--accent-2)); transition:transform .4s cubic-bezier(.2,.8,.2,1)}
-  .wrap{max-width:880px; width:100%; margin:0 auto; padding:30px 20px 130px; flex:1}
+  .wrap{overflow-x:clip; max-width:880px; width:100%; margin:0 auto; padding:30px 20px 130px; flex:1}
   .intro{margin:4px 0 24px}
   .intro h1{font-size:30px; line-height:1.2; margin:0 0 10px; letter-spacing:-.03em}
   .intro .md{color:var(--muted)}
@@ -138,6 +138,21 @@
   .skip{background:transparent; border:none; color:var(--muted); cursor:pointer; font:inherit; font-size:13px; text-decoration:underline; text-underline-offset:2px; padding:2px 4px}
   .skip:hover{color:var(--text)}
   .skip.on{color:var(--accent)}
+  .q-foot-r{display:flex; align-items:center; gap:14px; margin-left:auto}
+  .delegate{background:transparent; border:none; color:var(--muted); cursor:pointer; font:inherit; font-size:13px; text-decoration:underline; text-underline-offset:2px; padding:2px 4px}
+  .delegate:hover{color:var(--text)}
+  .delegate.on{color:var(--accent); font-weight:620; text-decoration:none; background:color-mix(in srgb, var(--accent) 12%, transparent); border-radius:999px; padding:3px 10px}
+  .q.delegated{border-color:color-mix(in srgb, var(--accent) 45%, transparent)}
+  .q.delegated .q-body, .q.delegated .advice{opacity:.42; filter:saturate(.6)}
+  .rec-badge{display:inline-flex; align-items:center; font-size:11px; font-weight:650; letter-spacing:.03em; text-transform:uppercase; line-height:1; padding:4px 7px; border-radius:999px; background:color-mix(in srgb, var(--accent) 14%, transparent); color:var(--accent); vertical-align:2px; white-space:nowrap}
+  .opt-label .rec-badge, .vlabel .rec-badge{margin-left:8px}
+  .advice{margin:12px 0 0; padding:10px 12px; border-radius:var(--radius-sm); border:1px solid color-mix(in srgb, var(--accent) 24%, transparent); background:color-mix(in srgb, var(--accent) 6%, transparent)}
+  .advice-main{display:flex; align-items:center; flex-wrap:wrap; gap:8px 10px}
+  .advice-value{font-weight:600; min-width:0; overflow-wrap:anywhere}
+  .advice-why{margin-top:6px; font-size:14px; color:var(--muted)}
+  .use-rec{margin-left:auto; font:inherit; font-size:13px; font-weight:600; padding:6px 12px; border-radius:9px; border:1px solid var(--accent); background:transparent; color:var(--accent); cursor:pointer; white-space:nowrap; transition:background .15s, color .15s}
+  .use-rec:hover{background:var(--accent); color:var(--accent-ink)}
+  .seg.rec:not(.sel){border-color:var(--accent); border-style:dashed}
   .note-wrap{margin-top:12px}
   .note-toggle{background:transparent;border:none;color:var(--muted);cursor:pointer;font:inherit;font-size:13px;text-decoration:underline;text-underline-offset:2px;padding:2px 0}
   .note-toggle:hover,.note-toggle.on{color:var(--accent)}

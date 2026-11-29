@@ -177,6 +177,12 @@ designs in HTML and offer to port them afterwards. `code` can be inline or a loc
 - Ask real, decision-ready questions — not filler to hit a count.
 - Group related questions into categories.
 - Mark only genuinely required questions as `required: true`.
+- **Recommend an answer.** Add `recommended` with a one-sentence
+  `recommendedWhy` to nearly every `single`, `multi`, `visual`, `boolean` and
+  `scale` question where you have a sensible default. Many users cannot judge
+  technical options and rely on your advice; it is never pre-filled.
+- Read `delegated` in the answers: those are questions the user answered with
+  **You decide**. Choose for them, then tell the user what you chose and why.
 - Prefer `single`/`multi` with concrete options over open text; add `allowOther`
   when options may not cover everything.
 - Tell the user they can add a **note** to any question, and read the `notes`

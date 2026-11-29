@@ -139,6 +139,40 @@ browser never reads arbitrary paths.
 { "explanation": "Here is the layout we sketched:\n\n![wireframe](./wireframe.png)" }
 ```
 
+## Recommended answers and "You decide"
+
+Give your advice on a question with `recommended` and a one-sentence
+`recommendedWhy`. Do it on nearly every `single`, `multi`, `visual`, `boolean`
+and `scale` question where a sensible default exists — many users rely on it.
+
+```jsonc
+{ "id": "db", "type": "single", "label": "Which database?",
+  "options": ["PostgreSQL", "MySQL", "SQLite"],
+  "recommended": "PostgreSQL",
+  "recommendedWhy": "Most hosts offer it and it grows with you." }
+```
+
+| Type | `recommended` |
+| --- | --- |
+| `single`, `visual` | one option value |
+| `multi`, `visual` with `multiple` | an array of option values (a single value is wrapped) |
+| `boolean` | `true` or `false` |
+| `scale`, `number` | a number between `min` and `max` |
+| `text`, `textarea` | a text |
+
+Other types reject `recommended`; `recommendedWhy` without `recommended` is an
+error. The form shows a **Recommended** badge on the matching options, an advice
+row with the reason, and a **Use recommended** button. Nothing is pre-filled.
+
+`ask` / `ask_questions` add a `hint` when fewer than 60 % of those questions
+(and at least three) carry a recommendation.
+
+Every question also has a **You decide** choice (turn it off with
+`settings.allowDelegate: false`). It counts as an answer for required questions.
+The ids come back in `delegated` (full and `json` formats) and as "You decide
+(the agent chooses)" in Markdown. Choose an answer for each, then tell the user
+what you chose and why.
+
 ## Code & design examples (`preview`)
 
 An agent can attach a code snippet or a design example so the user can view it as

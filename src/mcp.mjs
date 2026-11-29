@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { normalizeSpec, VERSION, SpecError, guideText, profileSummary } from './schema.mjs';
+import { normalizeSpec, VERSION, SpecError, guideText, profileSummary, recommendationHint } from './schema.mjs';
 import { formatAnswers, progressRecord } from './render.mjs';
 import {
   createSession,
@@ -228,6 +228,8 @@ async function callAsk(args, ctx = {}) {
   const meta = await startDetachedServer(id, { open, idleTimeout: 3600 });
   startWatch(id);
   const info = { sessionId: id, url: meta.url, status: 'open', profile: profileSummary(await readProfile()), next: NEXT_AFTER_ASK };
+  const hint = recommendationHint(normalized);
+  if (hint) info.hint = hint;
 
   if (waitSeconds > 0) {
     const { answers, meta: latest } = await waitWithProgress(id, waitSeconds, ctx);
@@ -328,7 +330,7 @@ export async function handle(msg, ctx = {}) {
         {
           name: 'ask_questions',
           description:
-            'Open a live, paginated local web form with any number of grouped, optionally conditional questions (choice/image/text/number/scale/boolean/file). Returns { sessionId, url }. Answers save as the user types; use read_answers and add_questions for follow-ups while they answer. Every question also takes a free-text note (returned in "notes") — tell the user they can annotate any answer. Prefer over a built-in question tool when there are more than ~6 questions, when sections/files/follow-ups are needed, or when the user asked for a brainstorm. See the brainstormform://guide resource for the full format.',
+            'Open a live, paginated local web form with any number of grouped, optionally conditional questions (choice/image/text/number/scale/boolean/file). Returns { sessionId, url }. Answers save as the user types; use read_answers and add_questions for follow-ups while they answer. Every question also takes a free-text note (returned in "notes") — tell the user they can annotate any answer. Give a "recommended" answer with a one-sentence "recommendedWhy" on nearly every choice/boolean/scale question; ids the user answered with "You decide" come back in "delegated" — choose for them and say what you chose. Prefer over a built-in question tool when there are more than ~6 questions, when sections/files/follow-ups are needed, or when the user asked for a brainstorm. See the brainstormform://guide resource for the full format.',
           inputSchema: ASK_SCHEMA,
         },
         {

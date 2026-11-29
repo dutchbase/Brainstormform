@@ -467,12 +467,17 @@ export async function startServer({
       track(prev.answers, nextAnswers);
       track(prev.other, payload.other);
       track(prev.notes, payload.notes);
+      const delegated = Array.isArray(payload.delegated) ? payload.delegated.map(String) : [];
+      const before = new Set(Array.isArray(prev.delegated) ? prev.delegated : []);
+      for (const id of delegated) if (!before.has(id)) changed.add(id);
+      for (const id of before) if (!delegated.includes(id)) changed.add(id);
       progressRevision += 1;
       await writeJsonAtomic(progressPath, {
         answers: nextAnswers,
         other: payload.other || {},
         notes: payload.notes && typeof payload.notes === 'object' ? payload.notes : {},
         skipped: Array.isArray(payload.skipped) ? payload.skipped : [],
+        delegated,
         revision: progressRevision,
         changed: [...changed],
         updatedAt: new Date().toISOString(),
@@ -580,6 +585,7 @@ export async function startServer({
         skipped: Array.isArray(payload && payload.skipped) ? payload.skipped : [],
         unanswered: Array.isArray(payload && payload.unanswered) ? payload.unanswered : [],
         hidden: Array.isArray(payload && payload.hidden) ? payload.hidden : [],
+        delegated: Array.isArray(payload && payload.delegated) ? payload.delegated.map(String) : [],
       };
       if (saveProfile) {
         try {

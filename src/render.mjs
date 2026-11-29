@@ -224,6 +224,7 @@ export function compactAnswers(record) {
   const out = { answers };
   const notes = source.notes && Object.keys(source.notes).length ? source.notes : undefined;
   if (notes) out.notes = notes;
+  if (Array.isArray(source.delegated) && source.delegated.length) out.delegated = source.delegated;
   return out;
 }
 
@@ -238,18 +239,19 @@ export function summaryMarkdown(spec, record) {
   const source = record || {};
   const answers = source.answers || {};
   const notes = source.notes || {};
+  const delegated = new Set(Array.isArray(source.delegated) ? source.delegated : []);
   const lines = ['# ' + (spec.title || 'Brainstorm'), '', '_Submitted ' + new Date().toLocaleString() + '_', ''];
   for (const category of spec.categories) {
     const visible = category.questions.filter((q) => {
       const value = unwrap(answers[q.id]);
       const hidden = source.hidden && source.hidden.includes(q.id);
-      return !hidden && (value !== undefined || notes[q.id]);
+      return !hidden && (value !== undefined || notes[q.id] || delegated.has(q.id));
     });
     if (!visible.length) continue;
     lines.push('## ' + category.title, '');
     for (const q of visible) {
       lines.push('**' + (q.label || q.id) + '**');
-      lines.push(renderValue(unwrap(answers[q.id])));
+      lines.push(delegated.has(q.id) ? '_You decide (the agent chooses)_' : renderValue(unwrap(answers[q.id])));
       if (notes[q.id]) lines.push('_Note: ' + notes[q.id] + '_');
       lines.push('');
     }
@@ -282,5 +284,6 @@ export function progressRecord({ sessionId, status, revision, url, progress, fin
     other: p.other || {},
     notes: (final && final.notes) || p.notes || {},
     skipped: p.skipped || [],
+    delegated: (final && final.delegated) || p.delegated || [],
   };
 }

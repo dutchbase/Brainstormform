@@ -14,7 +14,7 @@ const mainEl = $('#main');
 
 const state = {
   spec: null, revision: 0, status: 'open', pages: [], page: 0, dir: 'fwd',
-  byId: {}, previews: {}, answers: {}, other: {}, skipped: {}, notes: {},
+  byId: {}, previews: {}, answers: {}, other: {}, skipped: {}, delegated: {}, notes: {},
   submitted: false, review: false, startedAt: Date.now(), advanceTimer: null,
 };
 
@@ -158,6 +158,40 @@ window.addEventListener('message', (e) => {
   }
 });
 
+// The agent's recommendation: badges on options, plus one advice row with the
+// reason and a one-click "Use recommended".
+// The label the user saw for an option value (the review shows labels, not ids).
+function optionLabel(q, value) {
+  const o = Array.isArray(q.options) ? q.options.find((x) => x.value === value) : null;
+  return o ? o.label : String(value);
+}
+function recValues(q) {
+  if (q.recommended === undefined) return [];
+  return Array.isArray(q.recommended) ? q.recommended : [q.recommended];
+}
+function recBadge(q, value) {
+  return recValues(q).includes(value) ? '<span class="rec-badge">' + trh('rec.badge') + '</span>' : '';
+}
+function recDisplay(q) {
+  if (q.type === 'boolean') return tr(q.recommended ? 'q.yes' : 'q.no');
+  if (Array.isArray(q.options)) {
+    return recValues(q).map((v) => optionLabel(q, v)).join(', ');
+  }
+  return String(q.recommended);
+}
+function sameAsRecommended(q) {
+  const v = state.answers[q.id];
+  if (Array.isArray(q.recommended)) return Array.isArray(v) && v.length === q.recommended.length && q.recommended.every((x) => v.includes(x));
+  return v === q.recommended;
+}
+function adviceHtml(q) {
+  if (q.recommended === undefined) return '';
+  return '<div class="advice"><div class="advice-main"><span class="rec-badge">' + trh('rec.badge') + '</span>' +
+    '<span class="advice-value">' + escapeHtml(recDisplay(q)) + '</span>' +
+    (sameAsRecommended(q) ? '' : '<button type="button" class="use-rec" data-use-rec="' + escapeHtml(q.id) + '">' + trh('rec.use') + '</button>') + '</div>' +
+    (q.recommendedWhy ? '<div class="advice-why">' + renderInlineMarkdown(q.recommendedWhy) + '</div>' : '') + '</div>';
+}
+
 function questionHtml(q) {
   const val = state.answers[q.id];
   let body = '';
@@ -169,7 +203,7 @@ function questionHtml(q) {
       const checked = q.type === 'single' ? val === o.value : arr.includes(o.value);
       return '<label class="opt' + (checked ? ' sel' : '') + '">' +
         '<input type="' + type + '" name="qf_' + escapeHtml(q.id) + '" value="' + escapeHtml(o.value) + '"' + (checked ? ' checked' : '') + '>' +
-        '<span class="opt-main"><span class="opt-label">' + escapeHtml(o.label) + '</span>' +
+        '<span class="opt-main"><span class="opt-label">' + escapeHtml(o.label) + recBadge(q, o.value) + '</span>' +
         (o.description ? '<span class="opt-desc">' + escapeHtml(o.description) + '</span>' : '') +
         previewButton(o.preview, 'o:' + q.id + ':' + o.value, 'opt-pv') +
         '</span></label>';
@@ -191,7 +225,7 @@ function questionHtml(q) {
       return '<label class="vcard' + (checked ? ' sel' : '') + '">' +
         '<input type="' + type + '" name="qf_' + escapeHtml(q.id) + '" value="' + escapeHtml(o.value) + '"' + (checked ? ' checked' : '') + '>' +
         '<img src="' + escapeHtml(o.image) + '" alt="' + escapeHtml(o.label) + '" loading="lazy" onerror="this.style.opacity=.15">' +
-        '<span class="vbody"><span class="vlabel">' + escapeHtml(o.label) + '</span>' +
+        '<span class="vbody"><span class="vlabel">' + escapeHtml(o.label) + recBadge(q, o.value) + '</span>' +
         (o.description ? '<span class="vdesc">' + escapeHtml(o.description) + '</span>' : '') +
         previewButton(o.preview, 'o:' + q.id + ':' + o.value, 'opt-pv') + '</span></label>';
     }).join('') + '</div>';
@@ -205,7 +239,7 @@ function questionHtml(q) {
   } else if (q.type === 'scale') {
     let segs = '';
     for (let v = q.min; v <= q.max; v += q.step) {
-      segs += '<button type="button" class="seg' + (val === v ? ' sel' : '') + '" data-seg="' + escapeHtml(q.id) + '" data-value="' + v + '">' + v + '</button>';
+      segs += '<button type="button" class="seg' + (val === v ? ' sel' : '') + (q.recommended === v ? ' rec' : '') + '" data-seg="' + escapeHtml(q.id) + '" data-value="' + v + '">' + v + '</button>';
     }
     const labels = Array.isArray(q.scaleLabels) && q.scaleLabels.length
       ? '<div class="scale-labels"><span>' + escapeHtml(q.scaleLabels[0]) + '</span><span>' + escapeHtml(q.scaleLabels[q.scaleLabels.length - 1]) + '</span></div>' : '';
@@ -216,8 +250,8 @@ function questionHtml(q) {
     }
   } else if (q.type === 'boolean') {
     body = '<div class="segs">' +
-      '<button type="button" class="seg' + (val === true ? ' sel' : '') + '" data-seg="' + escapeHtml(q.id) + '" data-value="true">' + trh('q.yes') + '</button>' +
-      '<button type="button" class="seg' + (val === false ? ' sel' : '') + '" data-seg="' + escapeHtml(q.id) + '" data-value="false">' + trh('q.no') + '</button></div>';
+      '<button type="button" class="seg' + (val === true ? ' sel' : '') + (q.recommended === true ? ' rec' : '') + '" data-seg="' + escapeHtml(q.id) + '" data-value="true">' + trh('q.yes') + '</button>' +
+      '<button type="button" class="seg' + (val === false ? ' sel' : '') + (q.recommended === false ? ' rec' : '') + '" data-seg="' + escapeHtml(q.id) + '" data-value="false">' + trh('q.no') + '</button></div>';
   } else if (q.type === 'matrix') {
     const chosen = state.answers[q.id] && typeof state.answers[q.id] === 'object' ? state.answers[q.id] : {};
     body = '<div class="mx"><table><thead><tr><th></th>' +
@@ -249,19 +283,23 @@ function questionHtml(q) {
   }
 
   const skipped = state.skipped[q.id] && !isEmpty(val);
+  const delegated = !!state.delegated[q.id];
+  const delegateBtn = state.spec.settings.allowDelegate === false ? '' :
+    '<button type="button" class="delegate' + (delegated ? ' on' : '') + '" data-delegate="' + escapeHtml(q.id) + '" aria-pressed="' + delegated + '">' + trh(delegated ? 'q.delegated' : 'q.delegate') + '</button>';
   const skipBtn = q.required ? '' : '<button type="button" class="skip' + (state.skipped[q.id] ? ' on' : '') + '" data-skip="' + escapeHtml(q.id) + '">' + trh(state.skipped[q.id] ? 'q.skipped' : 'q.skip') + '</button>';
   const note = state.notes[q.id] || '';
   // One footer row per card: "Add a note" on the left, Skip on the right; the note field opens below it.
   const noteBlock = '<div class="note-wrap"><div class="q-foot"><button type="button" class="note-toggle' + (note ? ' on' : '') + '" data-note="' + escapeHtml(q.id) + '">' + trh(note ? 'q.note' : 'q.addNote') + '</button>' +
-    skipBtn + '</div>' +
+    '<span class="q-foot-r">' + delegateBtn + skipBtn + '</span></div>' +
     '<textarea class="ta note" rows="2" data-note-field="' + escapeHtml(q.id) + '" placeholder="' + trh('q.notePlaceholder') + '"' + (note ? '' : ' hidden') + '>' + escapeHtml(note) + '</textarea></div>';
 
-  return '<div class="q' + (skipped ? ' skipped' : '') + '" data-qid="' + escapeHtml(q.id) + '" data-type="' + q.type + '" role="group" aria-labelledby="lbl_' + escapeHtml(q.id) + '">' +
+  return '<div class="q' + (skipped ? ' skipped' : '') + (delegated ? ' delegated' : '') + '" data-qid="' + escapeHtml(q.id) + '" data-type="' + q.type + '" role="group" aria-labelledby="lbl_' + escapeHtml(q.id) + '">' +
     '<div class="qlabel" id="lbl_' + escapeHtml(q.id) + '">' + renderInlineMarkdown(q.label) + (q.required ? '<span class="req" aria-hidden="true">*</span>' : '') + '</div>' +
     (q.intro ? '<div class="md">' + renderMarkdown(q.intro) + '</div>' : '') +
     (q.explanation ? '<div class="explanation md">' + renderMarkdown(q.explanation) + '</div>' : '') +
     (q.preview && q.preview.alwaysOpen ? previewInline(q.preview, 'q:' + q.id) : previewButton(q.preview, 'q:' + q.id)) +
-    body +
+    adviceHtml(q) +
+    '<div class="q-body"' + (delegated ? ' inert' : '') + '>' + body + '</div>' +
     noteBlock +
     '<p class="err" hidden></p>' +
     '</div>';
@@ -349,7 +387,7 @@ function updateFooter() {
 function validateQuestion(q) {
   const v = state.answers[q.id];
   if (!isVisibleQ(q)) return null;
-  if (state.skipped[q.id]) return null;
+  if (state.skipped[q.id] || state.delegated[q.id]) return null;
   if (q.required && isEmpty(v)) return tr('err.required');
   if (!isEmpty(v)) {
     if (q.type === 'number') {
@@ -435,6 +473,7 @@ function skippedIds() {
   const out = new Set();
   for (const q of allQuestions(state.spec)) {
     if (!isVisibleQ(q)) continue;
+    if (state.delegated[q.id]) continue;
     if (state.skipped[q.id]) out.add(q.id);
     else if (!q.required && isEmpty(state.answers[q.id])) out.add(q.id);
   }
@@ -443,8 +482,14 @@ function skippedIds() {
 function skippedKeys() {
   return Object.keys(state.skipped).filter((id) => state.skipped[id]);
 }
+function delegatedKeys() {
+  return Object.keys(state.delegated).filter((id) => state.delegated[id]);
+}
+function delegatedIds() {
+  return allQuestions(state.spec).filter((q) => isVisibleQ(q) && state.delegated[q.id]).map((q) => q.id);
+}
 function unansweredIds() {
-  return allQuestions(state.spec).filter((q) => isVisibleQ(q) && q.required && isEmpty(state.answers[q.id]) && !state.skipped[q.id]).map((q) => q.id);
+  return allQuestions(state.spec).filter((q) => isVisibleQ(q) && q.required && isEmpty(state.answers[q.id]) && !state.skipped[q.id] && !state.delegated[q.id]).map((q) => q.id);
 }
 function hiddenIds() {
   return allQuestions(state.spec).filter((q) => !isVisibleQ(q)).map((q) => q.id);
@@ -485,17 +530,18 @@ function renderReview() {
     rows.push('<div class="rv-cat">' + renderInlineMarkdown(cat.title) + '</div>');
     for (const q of qs) {
       const v = state.answers[q.id];
-      const skipped = state.skipped[q.id] || (!q.required && isEmpty(v));
+      const skipped = !state.delegated[q.id] && (state.skipped[q.id] || (!q.required && isEmpty(v)));
       let text = '—';
-      if (skipped) text = tr('q.skipped');
+      if (state.delegated[q.id]) text = tr('q.delegated');
+      else if (skipped) text = tr('q.skipped');
       else if (!isEmpty(v)) {
         if (q.type === 'file') text = v.map((f) => f.name).join(', ');
         else if (q.type === 'boolean') text = tr(v ? 'q.yes' : 'q.no');
         else if (q.type === 'matrix') text = Object.entries(v).map(([r, c]) => r + ': ' + c).join(', ');
         else if (q.type === 'rank') text = v.join(' › ');
-        else if (Array.isArray(v)) text = v.filter((x) => x !== '__other__').join(', ') + (state.other[q.id] ? ' (+ ' + state.other[q.id] + ')' : '');
+        else if (Array.isArray(v)) text = v.filter((x) => x !== '__other__').map((x) => optionLabel(q, x)).join(', ') + (state.other[q.id] ? ' (+ ' + state.other[q.id] + ')' : '');
         else if (v === '__other__') text = state.other[q.id] || tr('q.otherAnswer');
-        else text = String(v) + ((q.type === 'single' || q.type === 'multi') && state.other[q.id] ? ' (+ ' + state.other[q.id] + ')' : '');
+        else text = optionLabel(q, v) + ((q.type === 'single' || q.type === 'multi') && state.other[q.id] ? ' (+ ' + state.other[q.id] + ')' : '');
       }
       const note = (state.notes[q.id] || '').trim();
       rows.push('<div class="rv"><div class="rq">' + renderInlineMarkdown(q.label) + '</div>' +
@@ -533,6 +579,7 @@ async function submit() {
     skipped: skippedIds(),
     unanswered: unansweredIds(),
     hidden: hiddenIds(),
+    delegated: delegatedIds(),
     durationMs: Date.now() - state.startedAt,
   };
   if (await postSubmit(payload)) {
@@ -586,7 +633,8 @@ function summaryMarkdown(payload) {
     for (const q of qs) {
       const a = payload.answers[q.id];
       lines.push('**' + q.label + '**');
-      if (!a) lines.push('_skipped_');
+      if (payload.delegated && payload.delegated.includes(q.id)) lines.push('_You decide (the agent chooses)_');
+      else if (!a) lines.push('_skipped_');
       else if (a.type === 'file') lines.push(a.value.map((f) => '- ' + f.name + ' (' + f.path + ')').join('\n'));
       else if (Array.isArray(a.value)) lines.push('- ' + a.value.join('\n- ') + (a.other ? ' (other: ' + a.other + ')' : ''));
       else if (a.value && typeof a.value === 'object') lines.push(Object.entries(a.value).map(([k, v]) => '- ' + k + ': ' + v).join('\n'));
@@ -688,7 +736,7 @@ async function save() {
     await fetch(base + '/api/progress', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ answers: state.answers, other: state.other, notes: state.notes, skipped: skippedKeys() }),
+      body: JSON.stringify({ answers: state.answers, other: state.other, notes: state.notes, skipped: skippedKeys(), delegated: delegatedKeys() }),
     });
     setSaveState(tr('save.saved'));
   } catch {
@@ -700,7 +748,7 @@ async function save() {
 }
 
 function localSave() {
-  try { localStorage.setItem(STORE, JSON.stringify({ answers: state.answers, other: state.other, notes: state.notes, skipped: state.skipped, page: state.page })); } catch { /* ignore */ }
+  try { localStorage.setItem(STORE, JSON.stringify({ answers: state.answers, other: state.other, notes: state.notes, skipped: state.skipped, delegated: state.delegated, page: state.page })); } catch { /* ignore */ }
 }
 function localRestore() {
   try {
@@ -711,6 +759,7 @@ function localRestore() {
     if (saved.other) Object.assign(state.other, saved.other);
     if (saved.notes) Object.assign(state.notes, saved.notes);
     if (saved.skipped) Object.assign(state.skipped, saved.skipped);
+    if (saved.delegated) Object.assign(state.delegated, saved.delegated);
     if (Number.isInteger(saved.page)) state.page = saved.page;
   } catch { /* ignore */ }
 }
@@ -872,6 +921,36 @@ mainEl.addEventListener('click', (e) => {
     list.splice(Number(rm.dataset.index), 1);
     state.answers[id] = list;
     scheduleSave(true); refreshQuestion(id); return;
+  }
+  const delegate = t.closest('[data-delegate]');
+  if (delegate) {
+    const id = delegate.dataset.delegate;
+    if (state.delegated[id]) {
+      delete state.delegated[id];
+    } else {
+      state.delegated[id] = true;
+      delete state.skipped[id];
+      state.answers[id] = undefined;
+      state.other[id] = '';
+      showError(id, null);
+    }
+    const before = visibleKey();
+    scheduleSave(true); refreshQuestion(id);
+    if (visibleKey() !== before) render(false);
+    return;
+  }
+  const useRec = t.closest('[data-use-rec]');
+  if (useRec) {
+    const q = state.byId[useRec.dataset.useRec];
+    if (!q) return;
+    const before = visibleKey();
+    state.answers[q.id] = Array.isArray(q.recommended) ? q.recommended.slice() : q.recommended;
+    delete state.skipped[q.id];
+    delete state.delegated[q.id];
+    showError(q.id, null);
+    scheduleSave(true); refreshQuestion(q.id);
+    if (visibleKey() !== before) render(false);
+    return;
   }
   const skip = t.closest('[data-skip]');
   if (skip) {
@@ -1244,6 +1323,7 @@ async function boot() {
       if (p && p.other) Object.assign(state.other, p.other);
       if (p && p.notes) Object.assign(state.notes, p.notes);
       if (p && Array.isArray(p.skipped)) for (const id of p.skipped) state.skipped[id] = true;
+      if (p && Array.isArray(p.delegated)) for (const id of p.delegated) state.delegated[id] = true;
     }
   } catch { /* ignore */ }
 

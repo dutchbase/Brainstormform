@@ -169,3 +169,18 @@ test('ask_questions tells the agent to wait next', async () => {
   const info = await openSession(c);
   assert.match(info.next, /wait_for_answers/);
 });
+
+test('ask_questions hints when few questions carry a recommendation', async () => {
+  const c = client();
+  c.send({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
+  await c.waitFor((m) => m.id === 1);
+  const questions = ['a', 'b', 'c'].map((id) => ({ id, type: 'single', label: id, options: ['x', 'y'] }));
+  await c.call(2, 'ask_questions', { title: 'T', open: false, questions });
+  const bare = JSON.parse((await c.waitFor((m) => m.id === 2, 10000)).msg.result.content[0].text);
+  sessions.push(bare.sessionId);
+  assert.match(bare.hint, /recommended/);
+  await c.call(3, 'ask_questions', { title: 'T', open: false, questions: questions.map((q) => ({ ...q, recommended: 'x' })) });
+  const advised = JSON.parse((await c.waitFor((m) => m.id === 3, 10000)).msg.result.content[0].text);
+  sessions.push(advised.sessionId);
+  assert.equal(advised.hint, undefined);
+});

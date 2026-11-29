@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { normalizeSpec, schemaText, guideText, VERSION, SpecError, normalizeProfile, profileSummary } from './schema.mjs';
+import { normalizeSpec, schemaText, guideText, VERSION, SpecError, normalizeProfile, profileSummary, recommendationHint } from './schema.mjs';
 import { formatAnswers, progressRecord } from './render.mjs';
 import { parseArgs } from './args.mjs';
 import {
@@ -151,6 +151,7 @@ async function cmdAsk(args) {
     profileHint: profile
       ? 'Tailor your questions to this profile. Run `brainstormform profile` for the full details.'
       : 'No profile yet. Run `brainstormform ask --preset profile --save-profile` first so questions can be tailored to the user.',
+    ...(recommendationHint(spec) ? { hint: recommendationHint(spec) } : {}),
   });
   process.stderr.write(
     'brainstormform: form is live. The user can answer at their own pace.\n' +
