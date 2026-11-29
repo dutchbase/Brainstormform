@@ -61,3 +61,10 @@ test('the server tells the form its locale from the spec or the profile', async 
     await fsp.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('meta strings describe count and time in both languages', () => {
+  assert.equal(t('en', 'meta.count.other', { n: 12 }), '12 questions');
+  assert.equal(t('nl', 'meta.count.one', { n: 1 }), '1 vraag');
+  assert.equal(t('en', 'meta.time', { m: 4 }), 'about 4 min');
+  assert.equal(t('nl', 'meta.timeShort'), 'minder dan 1 min');
+});

@@ -185,6 +185,20 @@ export function isVisible(question, answers) {
   return evaluateShowIf(question && question.showIf, answers);
 }
 
+// Rough seconds a person needs per question type (matrix: per row), used for the
+// "about N min" hint at the top of the form.
+export const SECONDS_PER_TYPE = { single: 8, boolean: 5, multi: 12, visual: 15, scale: 6, number: 8, text: 25, textarea: 60, file: 30, rank: 20, matrix: 10 };
+
+export function estimateSeconds(questions) {
+  let total = 0;
+  for (const q of questions || []) {
+    const per = SECONDS_PER_TYPE[q.type] || 10;
+    total += q.type === 'matrix' ? per * ((q.rows && q.rows.length) || 1) : per;
+    if (q.preview) total += 10;
+  }
+  return total;
+}
+
 export function allQuestions(spec) {
   return spec.categories.flatMap((category) => category.questions);
 }

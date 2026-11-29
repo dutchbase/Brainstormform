@@ -1,5 +1,5 @@
 const base = document.documentElement.dataset.bfBase;
-const { renderMarkdown, renderInlineMarkdown, isVisible, escapeHtml, allQuestions, highlightCode } = await import(base + '/app/render.mjs');
+const { renderMarkdown, renderInlineMarkdown, isVisible, escapeHtml, allQuestions, highlightCode, estimateSeconds } = await import(base + '/app/render.mjs');
 const { t: translate, resolveLocale } = await import(base + '/app/i18n.mjs');
 // Form text in the user's language; the server resolves it from the spec or profile.
 let locale = resolveLocale(navigator.language) || 'en';
@@ -274,7 +274,9 @@ function render(scroll) {
   const page = state.pages[state.page];
   const vis = visibleOnPage(state.page);
   const head = page.first
-    ? '<div class="page-head" style="animation:rise .3s cubic-bezier(.2,.7,.2,1) both"><h2>' + renderInlineMarkdown(page.cat.title) + '</h2>' +
+    ? '<div class="page-head" style="animation:rise .3s cubic-bezier(.2,.7,.2,1) both">' +
+      // A flat question list gets one category named like the form: do not repeat the title.
+      (page.cat.title && page.cat.title !== state.spec.title ? '<h2>' + renderInlineMarkdown(page.cat.title) + '</h2>' : '') +
       (page.cat.intro ? '<div class="md">' + renderMarkdown(page.cat.intro) + '</div>' : '') +
       (page.cat.preview && page.cat.preview.alwaysOpen ? previewInline(page.cat.preview, 'cat:' + page.cat.id) : previewButton(page.cat.preview, 'cat:' + page.cat.id)) +
       '</div>'
@@ -295,8 +297,20 @@ function refreshQuestion(id) {
   updateFooter();
 }
 
+// "12 questions · about 4 min" under the title, for the questions shown now.
+function updateMeta() {
+  const el = $('#formMeta');
+  if (!el || !state.spec) return;
+  const visible = allQuestions(state.spec).filter(isVisibleQ);
+  const seconds = estimateSeconds(visible);
+  const minutes = Math.ceil(seconds / 60);
+  el.textContent = tr(visible.length === 1 ? 'meta.count.one' : 'meta.count.other', { n: visible.length }) + ' · ' +
+    (seconds < 60 ? tr('meta.timeShort') : tr('meta.time', { m: minutes }));
+}
+
 function updateFooter() {
   if (state.review || state.submitted) return;
+  updateMeta();
   $('#prev').hidden = false;
   $('#skipSection').hidden = false;
   $('#next').hidden = false;
@@ -1210,7 +1224,8 @@ async function boot() {
   document.title = state.spec.title || 'Brainstormform';
   $('#title').textContent = state.spec.title || '';
   $('#intro').innerHTML = state.spec.intro ? renderMarkdown(state.spec.intro) : '';
-  $('#introBox').hidden = !state.spec.intro;
+  $('#intro').hidden = !state.spec.intro;
+  $('#introBox').hidden = false;
   $('#foot').hidden = false;
   indexSpec();
   state.pages = buildPages(state.spec);
