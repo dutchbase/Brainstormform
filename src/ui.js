@@ -114,6 +114,11 @@ function fitFrame(holder, iframe, deviceWidth, contentHeight, mode) {
     iframe.style.height = holder.clientHeight / scale + 'px';
     return;
   }
+  if (mode === 'crop') {
+    // Thumbnails: the full page height, cropped by the holder (no inner scrollbar).
+    iframe.style.height = Math.max(holder.clientHeight / scale, contentHeight || 0) + 'px';
+    return;
+  }
   const height = Math.min(contentHeight || 600, INLINE_MAX_HEIGHT / scale);
   iframe.style.height = height + 'px';
   holder.style.height = Math.ceil(height * scale) + 'px';
@@ -131,8 +136,10 @@ function trackFrame(iframe, holder, device, mode) {
 }
 
 // 'auto' (inline previews): the mobile layout in a narrow column, else desktop.
+// 'viewport' (design thumbnails): the layout the user's own screen would get.
 function deviceWidth(device, holder) {
   if (device === 'auto') return holder.clientWidth < 700 ? DEVICE_WIDTH.mobile : DEVICE_WIDTH.desktop;
+  if (device === 'viewport') return window.innerWidth < 900 ? DEVICE_WIDTH.mobile : DEVICE_WIDTH.desktop;
   return DEVICE_WIDTH[device] || DEVICE_WIDTH.desktop;
 }
 
@@ -142,7 +149,7 @@ function refit(iframe) {
 }
 
 function trackInlineFrames(root) {
-  for (const f of root.querySelectorAll('iframe.pv-scaled')) trackFrame(f, f.parentElement, f.dataset.device || 'auto', 'auto');
+  for (const f of root.querySelectorAll('iframe.pv-scaled')) trackFrame(f, f.parentElement, f.dataset.device || 'auto', f.dataset.mode || 'auto');
 }
 
 // Preview documents post their content height (see src/preview.mjs).
@@ -192,6 +199,16 @@ function adviceHtml(q) {
     (q.recommendedWhy ? '<div class="advice-why">' + renderInlineMarkdown(q.recommendedWhy) + '</div>' : '') + '</div>';
 }
 
+// A design option shows its picture, or a live thumbnail of its preview.
+function visualMedia(o) {
+  if (o.image) return '<img src="' + escapeHtml(o.image) + '" alt="' + escapeHtml(o.label) + '" loading="lazy" onerror="this.style.opacity=.15">';
+  if (o.preview && o.preview.render && o.preview.url) {
+    return '<span class="vthumb"><iframe class="pv-scaled" data-device="viewport" data-mode="crop" sandbox="allow-scripts" tabindex="-1" aria-hidden="true" loading="lazy" src="' +
+      escapeHtml(previewSrc(o.preview)) + '" title="' + escapeHtml(o.label) + '"></iframe></span>';
+  }
+  return '';
+}
+
 function questionHtml(q) {
   const val = state.answers[q.id];
   let body = '';
@@ -224,7 +241,7 @@ function questionHtml(q) {
       const checked = q.multiple ? arr.includes(o.value) : val === o.value;
       return '<label class="vcard' + (checked ? ' sel' : '') + '">' +
         '<input type="' + type + '" name="qf_' + escapeHtml(q.id) + '" value="' + escapeHtml(o.value) + '"' + (checked ? ' checked' : '') + '>' +
-        '<img src="' + escapeHtml(o.image) + '" alt="' + escapeHtml(o.label) + '" loading="lazy" onerror="this.style.opacity=.15">' +
+        visualMedia(o) +
         '<span class="vbody"><span class="vlabel">' + escapeHtml(o.label) + recBadge(q, o.value) + '</span>' +
         (o.description ? '<span class="vdesc">' + escapeHtml(o.description) + '</span>' : '') +
         previewButton(o.preview, 'o:' + q.id + ':' + o.value, 'opt-pv') + '</span></label>';
@@ -331,7 +348,9 @@ function refreshQuestion(id) {
   if (!host) return;
   const tmp = document.createElement('div');
   tmp.innerHTML = questionHtml(state.byId[id]);
-  host.replaceWith(tmp.firstElementChild);
+  const fresh = tmp.firstElementChild;
+  host.replaceWith(fresh);
+  trackInlineFrames(fresh);
   updateFooter();
 }
 
@@ -1110,7 +1129,7 @@ function openPreview(key) {
   const preview = state.previews[key];
   if (!preview) return;
   currentPreview = preview;
-  previewOpener = document.activeElement;
+  if ($('#previewPanel').hidden) previewOpener = document.activeElement;
   const canRender = preview.render && !!preview.url;
   $('#pvTitle').textContent = preview.title || tr('pv.example');
   $('#pvCode').innerHTML = codeWithLines(preview.code || '', preview.language);
@@ -1124,9 +1143,63 @@ function openPreview(key) {
   for (const b of document.querySelectorAll('#previewPanel .pv-tab')) if (b.dataset.pvTab === 'preview') b.hidden = !canRender;
   if (canRender) frame.src = previewSrc(preview);
   setPreviewTab(previewDefaultTab(canRender));
+  renderPager(key);
+  const wasOpen = !$('#previewPanel').hidden;
   $('#previewPanel').hidden = false;
-  setPreviewWidth('desktop');
-  $('#pvClose').focus();
+  setPreviewWidth(wasOpen ? ($('#pvFrame').dataset.w || 'desktop') : 'desktop');
+  if (!wasOpen) $('#pvClose').focus();
+}
+
+// Design compare: from an option's preview, page through the sibling options
+// of the same question and pick one without leaving the pop-up.
+let pagerState = null;
+function renderPager(key) {
+  const owner = state.previewOwner[key];
+  const q = owner && state.byId[owner.qid];
+  const keys = q ? q.options.filter((o) => o.preview).map((o) => 'o:' + q.id + ':' + o.value) : [];
+  pagerState = owner && keys.length ? { qid: owner.qid, value: owner.value, keys, index: keys.indexOf(key) } : null;
+  const pager = $('#pvPager');
+  pager.hidden = !pagerState;
+  if (!pagerState) return;
+  const multi = keys.length > 1;
+  $('#pvPrev').hidden = !multi;
+  $('#pvNext').hidden = !multi;
+  $('#pvPagerText').hidden = !multi;
+  $('#pvPagerText').textContent = tr('pv.pager', { n: pagerState.index + 1, total: keys.length });
+  const v = state.answers[q.id];
+  const chosen = Array.isArray(v) ? v.includes(owner.value) : v === owner.value;
+  $('#pvChoose').textContent = tr(chosen ? 'pv.chosen' : 'pv.choose');
+  $('#pvChoose').disabled = chosen;
+}
+function pageDesign(step) {
+  if (!pagerState || pagerState.keys.length < 2) return;
+  const n = pagerState.keys.length;
+  openPreview(pagerState.keys[(pagerState.index + step + n) % n]);
+}
+function chooseDesign() {
+  if (!pagerState) return;
+  const q = state.byId[pagerState.qid];
+  if (!q) return;
+  const before = visibleKey();
+  if (q.type === 'visual' && q.multiple) {
+    const list = Array.isArray(state.answers[q.id]) ? state.answers[q.id].slice() : [];
+    if (!list.includes(pagerState.value)) list.push(pagerState.value);
+    state.answers[q.id] = list;
+  } else if (q.type === 'multi') {
+    const list = Array.isArray(state.answers[q.id]) ? state.answers[q.id].slice() : [];
+    if (!list.includes(pagerState.value)) list.push(pagerState.value);
+    state.answers[q.id] = list;
+  } else {
+    state.answers[q.id] = pagerState.value;
+  }
+  delete state.skipped[q.id];
+  delete state.delegated[q.id];
+  showError(q.id, null);
+  scheduleSave(true);
+  closePreview();
+  refreshQuestion(q.id);
+  if (visibleKey() !== before) render(false);
+  maybeAdvance();
 }
 function closePreview() {
   if ($('#previewPanel').hidden) return;
@@ -1136,6 +1209,7 @@ function closePreview() {
   $('#pvFull').textContent = tr('pv.full');
   if (previewOpener && document.contains(previewOpener)) previewOpener.focus();
   previewOpener = null;
+  pagerState = null;
   $('#pvFrame').removeAttribute('src');
   currentPreview = null;
 }
@@ -1184,6 +1258,15 @@ $('#pvFull').addEventListener('click', () => {
 });
 $('#pvNewTab').addEventListener('click', () => { if (currentPreview && currentPreview.url) window.open(previewSrc(currentPreview), '_blank', 'noopener'); });
 $('#pvCopy').addEventListener('click', copyPreview);
+$('#pvPrev').addEventListener('click', () => pageDesign(-1));
+$('#pvNext').addEventListener('click', () => pageDesign(1));
+$('#pvChoose').addEventListener('click', chooseDesign);
+document.addEventListener('keydown', (e) => {
+  if ($('#previewPanel').hidden || !pagerState || e.defaultPrevented) return;
+  if (e.target.closest && e.target.closest('.pv-tabs, input, textarea, select')) return;
+  if (e.key === 'ArrowLeft') { pageDesign(-1); e.preventDefault(); }
+  else if (e.key === 'ArrowRight') { pageDesign(1); e.preventDefault(); }
+});
 
 function activeChoiceQuestion() {
   const focused = document.activeElement && document.activeElement.closest('[data-qid]');
@@ -1260,13 +1343,18 @@ function onRemoteSubmit() {
 function indexSpec() {
   state.byId = {};
   state.previews = {};
+  state.previewOwner = {};
   for (const cat of state.spec.categories) {
     if (cat.preview) state.previews['cat:' + cat.id] = cat.preview;
     for (const q of cat.questions) {
       state.byId[q.id] = q;
       if (q.preview) state.previews['q:' + q.id] = q.preview;
       if (Array.isArray(q.options)) {
-        for (const o of q.options) if (o.preview) state.previews['o:' + q.id + ':' + o.value] = o.preview;
+        for (const o of q.options) {
+          if (!o.preview) continue;
+          state.previews['o:' + q.id + ':' + o.value] = o.preview;
+          state.previewOwner['o:' + q.id + ':' + o.value] = { qid: q.id, value: o.value };
+        }
       }
     }
   }

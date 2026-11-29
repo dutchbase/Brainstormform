@@ -96,7 +96,7 @@
     background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/15px no-repeat}
   .vcard input{position:absolute; opacity:0; pointer-events:none}
   .vcard img{width:100%; aspect-ratio:16/10; object-fit:cover; background:var(--bg-2); display:block}
-  .vcard .vbody{padding:10px 12px}
+  .vcard .vbody{padding:10px 12px 12px; display:flex; flex-direction:column; align-items:flex-start; gap:3px}
   .vcard .vlabel{font-weight:560; font-size:14.5px}
   .vcard .vdesc{color:var(--muted); font-size:12.5px}
   .text-input,textarea.ta,input.num{width:100%; font:inherit; color:var(--text); background:var(--panel-2); border:1px solid var(--border); border-radius:var(--radius-sm); padding:12px 14px; transition:border-color .15s, box-shadow .15s}
@@ -223,7 +223,7 @@
   .pv-open:hover{border-color:var(--accent); color:var(--accent)}
   .pv-open.opt-pv{margin:6px 0 0; padding:4px 9px; font-size:12px}
   .pv-inline{position:relative; margin-top:12px; height:320px; border:1px solid var(--border); border-radius:var(--radius-sm); overflow:hidden; background:#fff}
-  .pv-inline iframe, .pv-stage iframe{position:absolute; top:0; left:0; border:0; background:#fff; display:block; transform-origin:top left}
+  .pv-inline iframe, .pv-stage iframe, .vthumb iframe{position:absolute; top:0; left:0; border:0; background:#fff; display:block; transform-origin:top left}
   .pv-open.pv-under{margin-top:8px}
   .pv-inline-code{position:relative; margin-top:12px}
   .pv-inline-code pre{margin:0; border:1px solid var(--border); border-radius:var(--radius-sm)}
@@ -237,7 +237,13 @@
   .pv-code.wrap .pv-gutter{display:none}
   .preview-card{width:min(1100px,94vw); max-width:none; height:min(88vh,820px); max-height:88vh; display:flex; flex-direction:column; padding:0; overflow:hidden}
   .pv-head{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:13px 16px; border-bottom:1px solid var(--border)}
-  .pv-head h2{margin:0; font-size:16px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .pv-head h2{margin:0; font-size:16px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0}
+  .pv-pager{display:flex; align-items:center; gap:6px; margin-left:auto}
+  .pv-pager-text{font-size:13px; color:var(--muted); min-width:52px; text-align:center; font-variant-numeric:tabular-nums}
+  .pv-choose{padding:8px 14px; font-size:14px; margin-left:6px}
+  .vthumb{position:relative; display:block; aspect-ratio:16/10; overflow:hidden; background:#fff; border-bottom:1px solid var(--border)}
+  .vthumb iframe{pointer-events:none}
+  .vgrid:has(.vthumb){grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
   .pv-tools{display:flex; align-items:center; gap:8px; padding:10px 14px; border-bottom:1px solid var(--border); flex-wrap:wrap}
   .pv-tabs{display:flex; gap:3px; background:var(--bg-2); padding:3px; border-radius:10px}
   .pv-tab{font:inherit; font-size:13.5px; border:none; background:transparent; color:var(--muted); padding:6px 13px; border-radius:8px; cursor:pointer}
@@ -287,6 +293,9 @@
     textarea.note, .text-input, textarea.ta, input.num{font-size:16px}
     .mx tbody th{position:sticky; left:0; z-index:1; background:var(--panel)}
     .preview-card{width:100vw; height:100dvh; max-height:none; border-radius:0}
+    .pv-head{flex-wrap:wrap}
+    .pv-pager{order:3; flex-basis:100%; margin-left:0}
+    .pv-choose{margin-left:auto}
   }
   @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
     .bar,.foot,.q{background:var(--panel)} .help-card{background:var(--panel)}
@@ -377,6 +386,12 @@
   <div class="help-card preview-card">
     <div class="pv-head">
       <h2 id="pvTitle">Example</h2>
+      <div class="pv-pager" id="pvPager" hidden>
+        <button id="pvPrev" class="icon-btn" type="button" data-i18n-aria="pv.prevDesign" aria-label="Previous design"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <span id="pvPagerText" class="pv-pager-text"></span>
+        <button id="pvNext" class="icon-btn" type="button" data-i18n-aria="pv.nextDesign" aria-label="Next design"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+        <button id="pvChoose" class="btn primary pv-choose" type="button" data-i18n="pv.choose">Choose this design</button>
+      </div>
       <button id="pvClose" class="icon-btn" type="button" data-i18n-aria="common.close" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     <div class="pv-tools">

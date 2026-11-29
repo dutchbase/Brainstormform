@@ -637,3 +637,11 @@ test('repeat submit returns 200 alreadySubmitted and keeps the first answers', a
     await fsp.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('visual option accepts a renderable preview instead of an image', () => {
+  const spec = normalizeSpec({ questions: [{ type: 'visual', label: 'v', options: [{ value: 'a', preview: '<h1>A</h1>' }] }] });
+  assert.equal(spec.categories[0].questions[0].options[0].preview.render, true);
+  assert.equal(spec.categories[0].questions[0].options[0].image, undefined);
+  assert.throws(() => normalizeSpec({ questions: [{ type: 'visual', label: 'v', options: [{ value: 'a', preview: { language: 'ts', code: 'x' } }] }] }), /needs an image or a renderable preview/);
+  assert.throws(() => normalizeSpec({ questions: [{ type: 'visual', label: 'v', options: [{ value: 'a' }] }] }), SpecError);
+});

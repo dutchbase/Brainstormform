@@ -79,13 +79,16 @@ function normalizeOptions(input, where) {
     if (value == null) throw new SpecError(`${where}.options[${i}] needs a "value".`);
     const out = { value: String(value), label: String(text) };
     if (opt && typeof opt === 'object' && opt.description != null) out.description = String(opt.description);
-    if (input.type === 'visual') {
-      const image = opt && typeof opt === 'object' ? opt.image : undefined;
-      if (image == null) throw new SpecError(`${where}.options[${i}].image is required for type "visual".`);
-      out.image = String(image);
-    }
     if (opt && typeof opt === 'object' && opt.preview !== undefined) {
       out.preview = normalizePreview(opt.preview, `${where}.options[${i}]`);
+    }
+    if (input.type === 'visual') {
+      // A design option can show a picture or a live preview of the design itself.
+      const image = opt && typeof opt === 'object' ? opt.image : undefined;
+      if (image != null) out.image = String(image);
+      else if (!(out.preview && out.preview.render)) {
+        throw new SpecError(`${where}.options[${i}] needs an image or a renderable preview (html, svg or markdown) for type "visual".`);
+      }
     }
     return out;
   });
@@ -502,7 +505,7 @@ export const SPEC_SCHEMA = {
               value: {},
               label: { type: 'string' },
               description: { type: 'string' },
-              image: { type: 'string', description: 'visual only: https URL or local file path' },
+              image: { type: 'string', description: 'visual only: https URL or local file path; or give a renderable preview instead' },
               preview: { $ref: '#/definitions/preview' },
             },
           },
@@ -644,7 +647,9 @@ Question:
 - then: { question, equals | not | in | contains | answered, add: [...] } appends
   follow-up questions to the live form the moment the condition first matches
 - single/multi: options [{ value, label?, description? }], allowOther?
-- visual: options [{ value, label?, description?, image }] where image is https URL or local path
+- visual: options [{ value, label?, description?, image | preview }] where image is an https URL or
+  local path; an option with a renderable preview (html/svg/markdown) and no image shows a live
+  thumbnail of the design, so the user can compare designs side by side
 - number/scale: min, max, step?, scaleLabels?
 - file: accept?, multiple?, maxFiles?
 - matrix: rows + columns, each [{ value, label? }] or plain strings; answer is { row: column }

@@ -60,7 +60,7 @@ Every question needs a `type` and a `label`.
 | --- | --- |
 | `single` | `options`, `allowOther` |
 | `multi` | `options`, `allowOther` |
-| `visual` | `options` with `image`, `multiple` |
+| `visual` | `options` with `image` or a renderable `preview`, `multiple` |
 | `text` / `textarea` | |
 | `number` | `min`, `max` (required), `step` (default 1) |
 | `scale` | `min`, `max`, `scaleLabels` (default 1–5) |
@@ -78,10 +78,17 @@ Options look like:
 { "value": "ios", "label": "iOS", "description": "Optional extra line" }
 ```
 
-For `visual`, each option also needs an `image`: an `https://` URL or a path to a
+For `visual`, each option needs an `image` **or** a renderable `preview`
+(`html`, `svg` or `markdown`). An image is an `https://` URL or a path to a
 local file. Local paths are resolved relative to the directory you run `ask`
 from and must stay inside it; they are served through a safe, whitelisted route
 so the browser never reads arbitrary paths.
+
+**Design compare.** An option with a preview and no image shows a live thumbnail
+of the design in its card (the desktop layout on a wide screen, the mobile
+layout on a phone), so two or three designs sit side by side. Opening one shows
+a pager — previous / next with the arrow keys — and a **Choose this design**
+button that selects the option. See `examples/design-compare.json`.
 
 ### Conditional questions (`showIf`)
 

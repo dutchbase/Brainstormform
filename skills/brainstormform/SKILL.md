@@ -172,6 +172,22 @@ designs in HTML and offer to port them afterwards. `code` can be inline or a loc
 `src` file. Add `"alwaysOpen": true` for a preview that should sit inline, and
 `"theme": true` to follow the form's dark/light mode.
 
+To let the user compare designs, make a `visual` question whose options carry a
+`preview` and no `image`: each card shows a live thumbnail, and the pop-up pages
+through the options with a **Choose this design** button (see
+`examples/design-compare.json`). Put `recommended` on the design you advise.
+
+Design example checklist:
+
+- Real, specific content (names, prices, copy) — never lorem ipsum.
+- A full HTML document per option, styled with Tailwind classes or plain HTML
+  (plain HTML gets clean base styles automatically).
+- Design for 1280 px wide and make sure it still works at 390 px: the user can
+  switch Desktop / Tablet / Mobile.
+- Keep each preview self-contained and under about 30 KB inline; use `src` for
+  larger files.
+- Give every preview and option a short `title` / `label` the user can refer to.
+
 ## Quality rules
 
 - Ask real, decision-ready questions — not filler to hit a count.
