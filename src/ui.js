@@ -14,6 +14,8 @@ const state = {
 };
 
 const PREVIEW_TAB_KEY = 'brainstormform:pvtab';
+const ICON_MOON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+const ICON_SUN = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 let currentPreview = null;
 
 const cssEscape = (v) => (window.CSS && CSS.escape ? CSS.escape(v) : String(v).replace(/["\\]/g, '\\$&'));
@@ -244,7 +246,9 @@ function questionHtml(q) {
   const skipped = state.skipped[q.id] && !isEmpty(val);
   const skipBtn = q.required ? '' : '<button type="button" class="skip' + (state.skipped[q.id] ? ' on' : '') + '" data-skip="' + escapeHtml(q.id) + '">' + (state.skipped[q.id] ? 'Skipped' : 'Skip') + '</button>';
   const note = state.notes[q.id] || '';
-  const noteBlock = '<div class="note-wrap"><button type="button" class="note-toggle' + (note ? ' on' : '') + '" data-note="' + escapeHtml(q.id) + '">' + (note ? 'Note' : 'Add a note') + '</button>' +
+  // One footer row per card: "Add a note" on the left, Skip on the right; the note field opens below it.
+  const noteBlock = '<div class="note-wrap"><div class="q-foot"><button type="button" class="note-toggle' + (note ? ' on' : '') + '" data-note="' + escapeHtml(q.id) + '">' + (note ? 'Note' : 'Add a note') + '</button>' +
+    skipBtn + '</div>' +
     '<textarea class="ta note" rows="2" data-note-field="' + escapeHtml(q.id) + '" placeholder="Nothing fits? Add context for this answer…"' + (note ? '' : ' hidden') + '>' + escapeHtml(note) + '</textarea></div>';
 
   return '<div class="q' + (skipped ? ' skipped' : '') + '" data-qid="' + escapeHtml(q.id) + '" data-type="' + q.type + '" role="group" aria-labelledby="lbl_' + escapeHtml(q.id) + '">' +
@@ -254,7 +258,6 @@ function questionHtml(q) {
     (q.preview && q.preview.alwaysOpen ? previewInline(q.preview, 'q:' + q.id) : previewButton(q.preview, 'q:' + q.id)) +
     body +
     noteBlock +
-    '<div class="q-foot"><span></span>' + skipBtn + '</div>' +
     '<p class="err" hidden></p>' +
     '</div>';
 }
@@ -295,7 +298,8 @@ function updateFooter() {
   $('#pager').hidden = false;
   const page = state.pages[state.page];
   $('#sectionLabel').textContent = page ? page.cat.title : '';
-  $('#prev').textContent = '← Back';
+  $('#prev').classList.remove('wide');
+  $('.lbl', $('#prev')).textContent = ' Back';
   const nextIdx = nextPage();
   $('#prev').disabled = prevPage() < 0;
   $('#next').disabled = nextIdx < 0;
@@ -305,17 +309,21 @@ function updateFooter() {
   $('#next').textContent = submitLabel + ' →';
   const visiblePages = state.pages.filter((_, i) => visibleOnPage(i).length).length;
   const passed = state.pages.slice(0, state.page + 1).filter((_, i) => visibleOnPage(i).length).length;
-  $('#progressBar').style.width = (passed / visiblePages) * 100 + '%';
+  $('#progressBar').style.transform = 'scaleX(' + passed / visiblePages + ')';
   const pager = $('#pager');
+  const visibleQs = allQuestions(state.spec).filter(isVisibleQ);
+  const firstHere = visibleOnPage(state.page)[0];
+  const qNumber = firstHere ? visibleQs.indexOf(firstHere) + 1 : 0;
+  const count = qNumber > 0 ? '<span class="page-count">Question ' + qNumber + ' of ' + visibleQs.length + '</span>' : '';
   if (state.pages.length <= 15) {
     let n = 0;
     pager.innerHTML = state.pages.map((_, i) => {
       if (!visibleOnPage(i).length) return '';
       const dot = '<button type="button" class="pdot' + (i === state.page ? ' cur' : '') + '" data-page="' + i + '" aria-label="Page ' + (++n) + '"></button>';
       return dot;
-    }).join('');
+    }).join('') + count;
   } else {
-    pager.innerHTML = '<span class="page-count">Page ' + passed + ' of ' + visiblePages + '</span>';
+    pager.innerHTML = count || '<span class="page-count">Page ' + passed + ' of ' + visiblePages + '</span>';
   }
 }
 
@@ -448,7 +456,8 @@ function renderReview() {
   $('#next').hidden = true;
   $('#skipSection').hidden = true;
   $('#pager').hidden = true;
-  $('#prev').textContent = '← Keep editing';
+  $('#prev').classList.add('wide');
+  $('.lbl', $('#prev')).textContent = ' Keep editing';
   $('#finish').textContent = 'Confirm & send';
   const rows = [];
   for (const cat of state.spec.categories) {
@@ -606,7 +615,7 @@ function showDone(payload) {
   $('#pickupMsg').textContent = message;
   $('#pickupCopy').addEventListener('click', () => copyText(message));
   $('#introBox').hidden = true;
-  $('#progressBar').style.width = '100%';
+  $('#progressBar').style.transform = 'scaleX(1)';
   renderPickup();
   clearTimeout(pickupTimer);
   if (!state.delivered) pickupTimer = setTimeout(() => { if (!state.delivered) $('#pickupHint').hidden = false; }, PICKUP_HINT_MS);
@@ -689,7 +698,7 @@ function localRestore() {
 
 function setTheme(mode, persist = true) {
   document.documentElement.dataset.theme = mode;
-  $('#theme').textContent = mode === 'dark' ? '☀' : '☾';
+  $('#theme').innerHTML = mode === 'dark' ? ICON_SUN : ICON_MOON;
   if (persist) { try { localStorage.setItem(THEME_KEY, mode); } catch { /* ignore */ } }
 }
 function initTheme(specTheme) {
@@ -977,7 +986,11 @@ function previewDefaultTab(canRender) {
   return pref === 'code' ? 'code' : 'preview';
 }
 function setPreviewTab(tab) {
-  for (const b of document.querySelectorAll('#previewPanel .pv-tab')) b.classList.toggle('on', b.dataset.pvTab === tab);
+  for (const b of document.querySelectorAll('#previewPanel .pv-tab')) {
+    b.classList.toggle('on', b.dataset.pvTab === tab);
+    b.setAttribute('aria-selected', String(b.dataset.pvTab === tab));
+    b.tabIndex = b.dataset.pvTab === tab ? 0 : -1;
+  }
   for (const p of document.querySelectorAll('#previewPanel .pv-pane')) p.hidden = p.dataset.pvPane !== tab;
   try { localStorage.setItem(PREVIEW_TAB_KEY, tab); } catch { /* ignore */ }
   if (tab === 'preview') refit($('#pvFrame'));
@@ -994,10 +1007,12 @@ function codeWithLines(code, language) {
   for (let i = 1; i <= lines; i++) gutter += i + '\n';
   return '<span class="pv-gutter" aria-hidden="true">' + gutter + '</span><code id="pvCodeInner">' + highlightCode(code, language) + '</code>';
 }
+let previewOpener = null;
 function openPreview(key) {
   const preview = state.previews[key];
   if (!preview) return;
   currentPreview = preview;
+  previewOpener = document.activeElement;
   const canRender = preview.render && !!preview.url;
   $('#pvTitle').textContent = preview.title || 'Example';
   $('#pvCode').innerHTML = codeWithLines(preview.code || '', preview.language);
@@ -1020,6 +1035,9 @@ function closePreview() {
   $('#previewPanel').hidden = true;
   $('.preview-card').classList.remove('full');
   $('#pvFull').classList.remove('on');
+  $('#pvFull').textContent = 'Full screen';
+  if (previewOpener && document.contains(previewOpener)) previewOpener.focus();
+  previewOpener = null;
   $('#pvFrame').removeAttribute('src');
   currentPreview = null;
 }
@@ -1034,6 +1052,30 @@ async function copyPreview() {
 }
 $('#pvClose').addEventListener('click', closePreview);
 for (const b of document.querySelectorAll('#previewPanel .pv-tab')) b.addEventListener('click', () => setPreviewTab(b.dataset.pvTab));
+// Tablist keys: left/right move between the visible tabs.
+$('#previewPanel .pv-tabs').addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const tabs = [...document.querySelectorAll('#previewPanel .pv-tab')].filter((b) => !b.hidden);
+  const i = tabs.indexOf(document.activeElement);
+  if (i < 0) return;
+  const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+  setPreviewTab(next.dataset.pvTab);
+  next.focus();
+  e.preventDefault();
+});
+// Keep keyboard focus inside an open dialog.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab') return;
+  const dialog = [...document.querySelectorAll('.help')].find((d) => !d.hidden);
+  if (!dialog) return;
+  const items = [...dialog.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((el) => !el.disabled && !el.hidden && el.offsetParent !== null);
+  if (!items.length) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (!dialog.contains(document.activeElement)) { first.focus(); e.preventDefault(); return; }
+  if (e.shiftKey && document.activeElement === first) { last.focus(); e.preventDefault(); }
+  else if (!e.shiftKey && document.activeElement === last) { first.focus(); e.preventDefault(); }
+}, true);
 for (const b of document.querySelectorAll('#previewPanel .pv-dev')) b.addEventListener('click', () => setPreviewWidth(b.dataset.pvWidth));
 $('#pvWrap').addEventListener('click', () => { $('#pvWrap').classList.toggle('on'); $('#pvCode').classList.toggle('wrap'); });
 $('#pvFull').addEventListener('click', () => {
