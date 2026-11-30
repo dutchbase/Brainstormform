@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fsp from 'node:fs/promises';
 import { normalizeSpec, SpecError, recommendationCoverage } from '../src/schema.mjs';
-import { compactAnswers, summaryMarkdown, progressRecord } from '../src/render.mjs';
+import { seedAnswers, compactAnswers, summaryMarkdown, progressRecord } from '../src/render.mjs';
 import { startServer } from '../src/server.mjs';
 
 const one = (q) => normalizeSpec({ questions: [q] }).categories[0].questions[0];
@@ -67,4 +67,35 @@ test('progress and submit store delegated ids', async () => {
     await srv.close();
     await fsp.rm(dir, { recursive: true, force: true });
   }
+});
+
+test('seedAnswers gives saved values and active Skip or You decide precedence', () => {
+  const recommended = ['x'];
+  const questions = [
+    { id: 'default', type: 'single', default: 'y', recommended: 'x' },
+    { id: 'false', type: 'boolean', recommended: false },
+    { id: 'empty', type: 'multi', default: ['y'], recommended },
+    { id: 'skipped', type: 'single', default: 'y', recommended: 'x' },
+    { id: 'delegated', type: 'boolean', default: true, recommended: false },
+    { id: 'multi', type: 'multi', recommended },
+    { id: 'visual', type: 'visual', recommended: 'x' },
+  ];
+  const state = { answers: { empty: [] }, skipped: { skipped: true }, delegated: { delegated: true } };
+  seedAnswers(questions, state, {});
+  assert.deepEqual(state.answers, { default: 'y', false: false, empty: [], multi: ['x'], visual: 'x' });
+  assert.notEqual(state.answers.multi, recommended);
+});
+
+test('seedAnswers preselects only scales with a matching button and keeps input suggestions manual', () => {
+  const scales = [
+    { id: 'on', type: 'scale', recommended: 3, min: 1, max: 5, step: 2 },
+    { id: 'off', type: 'scale', recommended: 4, min: 1, max: 5, step: 2 },
+    { id: 'text', type: 'text', recommended: 'hello' },
+    { id: 'number', type: 'number', recommended: 5 },
+  ];
+  const state = { answers: {}, skipped: {}, delegated: {} };
+  seedAnswers(scales, state, { scaleStyle: 'slider' });
+  assert.deepEqual(state.answers, {});
+  seedAnswers(scales, state, { scaleStyle: 'buttons' });
+  assert.deepEqual(state.answers, { on: 3 });
 });

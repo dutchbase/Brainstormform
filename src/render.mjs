@@ -92,6 +92,26 @@ export function renderInlineMarkdown(value) {
   return text;
 }
 
+function pipeCells(line, singleCell = false) {
+  const row = line.trim();
+  const cells = [];
+  let start = 0;
+  let hasPipe = false;
+  for (const pipe of row.matchAll(/\\.|\|/g)) {
+    if (pipe[0] !== '|') continue;
+    hasPipe = true;
+    if (pipe.index !== 0) cells.push(row.slice(start, pipe.index));
+    start = pipe.index + 1;
+  }
+  if (!hasPipe && !singleCell) return null;
+  if (start < row.length) cells.push(row.slice(start));
+  return cells.map((cell) => cell.trim().replace(/(\\.)/g, (pair) => pair === '\\|' ? '|' : pair));
+}
+
+const TABLE_SEPARATOR = /^:?-+:?$/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const BLOCK_START = /^(?: {0,3}(?:#{1,6}(?:\s|$)|>|(?:-\s*){3,}$|(?:\*\s*){3,}$|(?:_\s*){3,}$)|\s*(?:[-*+]|\d+[.)])\s)/;
+
 export function renderMarkdown(value) {
   const lines = String(value == null ? '' : value).replace(/\r\n?/g, '\n').split('\n');
   const out = [];
@@ -111,11 +131,43 @@ export function renderMarkdown(value) {
     }
   };
 
-  for (const raw of lines) {
-    const line = raw.trimEnd();
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trimEnd();
     if (!line.trim()) {
       flushParagraph();
       closeList();
+      continue;
+    }
+    const fence = line.match(FENCE);
+    if (fence) {
+      flushParagraph();
+      closeList();
+      const code = [];
+      const end = new RegExp('^ {0,3}' + fence[1][0] + '{' + fence[1].length + ',}\\s*$');
+      while (++i < lines.length && !end.test(lines[i])) code.push(lines[i]);
+      out.push('<pre><code>' + escapeHtml(code.join('\n')) + '</code></pre>');
+      continue;
+    }
+    const header = BLOCK_START.test(line) ? null : pipeCells(line);
+    const alignment = header?.length && i + 1 < lines.length
+      ? pipeCells(lines[i + 1], header.length === 1) : null;
+    if (alignment && alignment.length === header.length && alignment.every((cell) => TABLE_SEPARATOR.test(cell))) {
+      flushParagraph();
+      closeList();
+      const attrs = alignment.map((cell) => cell.endsWith(':')
+        ? (cell.startsWith(':') ? ' class="md-center"' : ' class="md-right"')
+        : (cell.startsWith(':') ? ' class="md-left"' : ''));
+      const row = (tag, cells) => '<tr>' + attrs.map((attr, col) =>
+        '<' + tag + (tag === 'th' ? ' scope="col"' : '') + attr + '>' +
+        renderInlineMarkdown(cells[col]) + '</' + tag + '>').join('') + '</tr>';
+      out.push('<div class="md-table" tabindex="0"><table><thead>' + row('th', header) + '</thead><tbody>');
+      i++;
+      while (i + 1 < lines.length && lines[i + 1].trim() &&
+          !BLOCK_START.test(lines[i + 1]) && !FENCE.test(lines[i + 1])) {
+        out.push(row('td', pipeCells(lines[i + 1], true)));
+        i++;
+      }
+      out.push('</tbody></table></div>');
       continue;
     }
     const heading = line.match(/^(#{1,6})\s+(.*)$/);
@@ -153,6 +205,35 @@ export function renderMarkdown(value) {
   flushParagraph();
   closeList();
   return out.join('');
+}
+
+export function* scaleButtons(q) {
+  for (let value = q.min; value <= q.max; value += q.step) {
+    yield value;
+    if (value + q.step === value) return;
+  }
+}
+
+export function hasRecommendedOption(q, settings) {
+  if (q.recommended === undefined) return false;
+  if (q.type === 'scale') {
+    if (settings.scaleStyle === 'slider') return false;
+    for (const value of scaleButtons(q)) {
+      if (value >= q.recommended) return value === q.recommended;
+    }
+    return false;
+  }
+  return ['single', 'multi', 'visual', 'boolean'].includes(q.type);
+}
+
+export function seedAnswers(questions, { answers, skipped, delegated }, settings) {
+  for (const q of questions) {
+    if (Object.hasOwn(answers, q.id) || skipped[q.id] || delegated[q.id]) continue;
+    let value = q.default;
+    if (value === undefined && hasRecommendedOption(q, settings)) value = q.recommended;
+    if (value === undefined && q.type === 'rank') value = q.options.map((o) => o.value);
+    if (value !== undefined) answers[q.id] = Array.isArray(value) ? value.slice() : value;
+  }
 }
 
 export function asArray(value) {

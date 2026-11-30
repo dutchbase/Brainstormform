@@ -134,7 +134,11 @@ the condition first matches, and the open form receives them live.
 `label`, `intro`, `explanation`, option labels and descriptions, and category
 intros support a small Markdown subset: `**bold**`, `*italic*`, `` `code` ``,
 `[links](https://…)`, `![images](…)`, `- lists` and `# headings`. Links and
-images open in a new tab. Raw HTML is escaped and only `http`, `https` and
+images open in a new tab. Block Markdown in intros, explanations, and Markdown
+previews also supports fenced code and pipe tables. Use a header and a matching
+separator row such as `--- | :---:`. Colons set alignment. Outer pipes are
+optional and `\|` inserts a literal pipe inside a cell. Raw HTML is escaped and
+only `http`, `https` and
 `mailto` links are allowed.
 
 Images may be an `https://` URL, a `data:image/…` URI, or a path to a local file
@@ -168,8 +172,12 @@ and `scale` question where a sensible default exists — many users rely on it.
 | `text`, `textarea` | a text |
 
 Other types reject `recommended`; `recommendedWhy` without `recommended` is an
-error. The form shows a **Recommended** badge on the matching options, an advice
-row with the reason, and a **Use recommended** button. Nothing is pre-filled.
+error. The form badges and preselects recommended choice, visual, yes/no and
+scale buttons. A saved answer (including an empty selection), active **Skip**
+or **You decide**, or an explicit `default` takes precedence. Users can change
+the selection before confirming. For text and number fields, sliders, and scale
+recommendations without a corresponding button, use the **Use recommended**
+action beside the input to apply the suggestion.
 
 `ask` / `ask_questions` add a `hint` when fewer than 60 % of those questions
 (and at least three) carry a recommendation.

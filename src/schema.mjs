@@ -461,8 +461,8 @@ export const SPEC_SCHEMA = {
         type: { enum: QUESTION_TYPES },
         label: { type: 'string' },
         intro: { type: 'string', description: 'Markdown help text' },
-        explanation: { type: 'string', description: 'Markdown context shown with the question; supports links and images' },
-        recommended: { description: 'Your advised answer: an option value (array for multi), true/false, a number or a text. Shown as "Recommended" with a one-click "Use recommended".' },
+        explanation: { type: 'string', description: 'Markdown context shown with the question, including links, images, pipe tables and fenced code' },
+        recommended: { description: 'Your advised answer: an option value (array for multi), true/false, a number or a text. Matching options are badged and preselected unless a saved answer, Skip, You decide or default takes precedence. Other inputs offer "Use recommended".' },
         recommendedWhy: { type: 'string', maxLength: 500, description: 'One plain sentence: why you recommend it' },
         content: { type: 'string', description: 'Alias for explanation' },
         preview: { $ref: '#/definitions/preview' },
@@ -635,7 +635,9 @@ Question:
 - type: one of ${QUESTION_TYPES.join(', ')}
 - label (required), id (auto q1..qN), required?
 - intro (Markdown, short help), explanation (Markdown context block with links
-  and images, e.g. ![diagram](https://…/d.png) or a local file under the ask dir)
+  and images, e.g. ![diagram](https://…/d.png) or a local file under the ask dir).
+  Block Markdown supports pipe tables and fenced code in intros, explanations
+  and Markdown previews.
 - preview: a code or design example. { language, code | src, render?, title?,
   alwaysOpen?, theme? }. Attach it to a question, a category, or a single option.
   Only html, svg and markdown render live; css/js/ts/tsx/jsx/vue/svelte/text show
@@ -658,8 +660,10 @@ Question:
 - recommended + recommendedWhy: your advice. Give it on nearly every single,
   multi, visual, boolean and scale question where a sensible default exists:
   recommended is an option value (an array for multi), true/false, a number in
-  range, or a text; recommendedWhy is one plain sentence. The user sees a
-  "Recommended" badge, your reason, and a "Use recommended" button.
+  range, or a text. Write one sentence for recommendedWhy. Matching option
+  buttons and choices are badged and preselected unless a saved answer, Skip,
+  You decide or explicit default takes precedence. Users can edit the selection
+  before confirming. Other inputs offer "Use recommended" beside the field.
 
 Every question also has a **You decide** choice (settings.allowDelegate:false
 turns it off). The ids the user left to you come back in "delegated": pick a

@@ -74,6 +74,14 @@
   .md ul,.md ol{margin:.4em 0; padding-left:1.3em}
   .md a{color:var(--accent); text-decoration-thickness:1px; text-underline-offset:2px}
   .md code{background:var(--accent-soft); padding:1px 5px; border-radius:5px; font-size:.9em}
+  .md-table{overflow-x:auto; margin:.5em 0}
+  .md-table table{border-collapse:collapse; width:100%}
+  .md-table th,.md-table td{padding:.5em .75em; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; min-width:7rem}
+  .md-table th{background:var(--panel-2); color:var(--text)}
+  .md-table .md-center{text-align:center}
+  .md-table .md-right{text-align:right}
+  .md pre{overflow:auto; padding:.75em; background:var(--panel-2); border-radius:8px}
+  .md pre code{background:none; padding:0}
   .q .md{color:var(--muted); font-size:14px; margin-bottom:2px}
   .q .explanation{margin:10px 0 2px; font-size:14.5px; border-left:3px solid var(--accent); padding:2px 0 2px 12px}
   .md img{max-width:100%; height:auto; display:block; margin:8px 0; border-radius:10px; border:1px solid var(--border)}
@@ -143,16 +151,15 @@
   .delegate:hover{color:var(--text)}
   .delegate.on{color:var(--accent); font-weight:620; text-decoration:none; background:color-mix(in srgb, var(--accent) 12%, transparent); border-radius:999px; padding:3px 10px}
   .q.delegated{border-color:color-mix(in srgb, var(--accent) 45%, transparent)}
-  .q.delegated .q-body, .q.delegated .advice{opacity:.42; filter:saturate(.6)}
+  .q.delegated .q-body{opacity:.42; filter:saturate(.6)}
   .rec-badge{display:inline-flex; align-items:center; font-size:11px; font-weight:650; letter-spacing:.03em; text-transform:uppercase; line-height:1; padding:4px 7px; border-radius:999px; background:color-mix(in srgb, var(--accent) 14%, transparent); color:var(--accent); vertical-align:2px; white-space:nowrap}
-  .opt-label .rec-badge, .vlabel .rec-badge{margin-left:8px}
-  .advice{margin:12px 0 0; padding:10px 12px; border-radius:var(--radius-sm); border:1px solid color-mix(in srgb, var(--accent) 24%, transparent); background:color-mix(in srgb, var(--accent) 6%, transparent)}
-  .advice-main{display:flex; align-items:center; flex-wrap:wrap; gap:8px 10px}
-  .advice-value{font-weight:600; min-width:0; overflow-wrap:anywhere}
-  .advice-why{margin-top:6px; font-size:14px; color:var(--muted)}
+  .opt-label .rec-badge, .vlabel .rec-badge, .seg .rec-badge{margin-left:8px}
+  .seg.sel .rec-badge{background:var(--accent-ink)}
+  .suggestion{display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; margin-top:8px; font-size:13px}
+  .suggestion-value{font-weight:600; min-width:0; overflow-wrap:anywhere}
+  .suggestion-why{color:var(--muted)}
   .use-rec{margin-left:auto; font:inherit; font-size:13px; font-weight:600; padding:6px 12px; border-radius:9px; border:1px solid var(--accent); background:transparent; color:var(--accent); cursor:pointer; white-space:nowrap; transition:background .15s, color .15s}
   .use-rec:hover{background:var(--accent); color:var(--accent-ink)}
-  .seg.rec:not(.sel){border-color:var(--accent); border-style:dashed}
   .note-wrap{margin-top:12px}
   .note-toggle{background:transparent;border:none;color:var(--muted);cursor:pointer;font:inherit;font-size:13px;text-decoration:underline;text-underline-offset:2px;padding:2px 0}
   .note-toggle:hover,.note-toggle.on{color:var(--accent)}

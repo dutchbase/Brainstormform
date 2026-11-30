@@ -76,7 +76,11 @@ export function previewDoc(language, code, { dark = false } = {}) {
     return wrap(baseStyle({ dark, elements: false, extra: 'body{padding:16px;display:grid;place-items:center}' }), source);
   }
   if (language === 'markdown') {
-    return wrap(baseStyle({ dark, elements: true }), renderMarkdown(source));
+    return wrap(baseStyle({ dark, elements: true, extra:
+      '.md-table{overflow-x:auto;margin:0 0 1em}.md-table table{margin:0}' +
+      '.md-table th{background:var(--bf-soft)}.md-table th,.md-table td{vertical-align:top;min-width:7rem}' +
+      '.md-table .md-center{text-align:center}.md-table .md-right{text-align:right}',
+    }), renderMarkdown(source));
   }
   if (/<html[\s>]|<!doctype/i.test(source)) {
     // A full document owns its look: only add what makes it render and size well.

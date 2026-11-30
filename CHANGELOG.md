@@ -6,6 +6,21 @@ All notable changes to Brainstormform are documented here. The format is based o
 
 ## [Unreleased]
 
+### Added
+
+- Markdown pipe tables in form content and Markdown previews, with column
+  alignment and keyboard-scrollable overflow. Fenced code displays literal source.
+
+### Changed
+
+- Recommended options are badged and preselected when the question has no draft,
+  active Skip or You decide, or explicit default. Other inputs offer a compact
+  **Use recommended** action.
+
+### Fixed
+
+- The unload save preserves **You decide** selections.
+
 ## [0.7.0] - 2026-11-29
 
 ### Added

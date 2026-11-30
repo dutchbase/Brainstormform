@@ -178,3 +178,41 @@ test('estimateSeconds sums per type and counts matrix rows', () => {
   assert.equal(estimateSeconds([]), 0);
   assert.equal(SECONDS_PER_TYPE.boolean, 5);
 });
+
+test('renderMarkdown renders the design review table with inline formatting', () => {
+  const html = renderMarkdown([
+    'Section | Design text (Dutch) | Proposal | Reason',
+    '--- | :--- | :---: | ---:',
+    'Hero | Welkom | **Rewrite** | Clearer [example](https://example.com)',
+    '| Footer | Contact |',
+    'CTA | Meer | Keep | Clear | Ignore',
+    'One cell',
+    '# Next | section',
+  ].join('\n'));
+  assert.match(html, /<thead><tr><th scope="col">Section<\/th>/);
+  assert.match(html, /<th scope="col" class="md-center">Proposal<\/th>/);
+  assert.match(html, /<td class="md-center"><strong>Rewrite<\/strong><\/td>/);
+  assert.match(html, /<td class="md-right">Clearer <a href="https:\/\/example.com"/);
+  assert.match(html, /<td>Footer<\/td><td class="md-left">Contact<\/td><td class="md-center"><\/td>/);
+  assert.match(html, /<td>One cell<\/td><td class="md-left"><\/td>/);
+  assert.doesNotMatch(html, /Ignore/);
+  assert.match(html, /<\/table><\/div><h2>Next \| section<\/h2>/);
+});
+
+test('renderMarkdown handles escaped pipes and raw HTML in cells', () => {
+  const html = renderMarkdown([
+    '| A\\|B | C |',
+    '| --- | --- |',
+    '| `x\\|y` | <script>alert(1)</script> |',
+  ].join('\n'));
+  assert.match(html, /<th scope="col">A\|B<\/th>/);
+  assert.match(html, /<td><code>x\|y<\/code><\/td><td>&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/td>/);
+});
+
+test('renderMarkdown leaves malformed separators and fenced tables literal', () => {
+  for (const separator of ['---', '--- | nope', '--- | --- | ---']) {
+    assert.doesNotMatch(renderMarkdown('A | B\n' + separator), /<table>/);
+  }
+  const html = renderMarkdown('```markdown\nA | B\n--- | ---\n**bold** | <b>HTML</b>\n```\n\nAfter');
+  assert.equal(html, '<pre><code>A | B\n--- | ---\n**bold** | &lt;b&gt;HTML&lt;/b&gt;</code></pre><p>After</p>');
+});

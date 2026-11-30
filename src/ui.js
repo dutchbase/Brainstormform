@@ -1,5 +1,5 @@
 const base = document.documentElement.dataset.bfBase;
-const { renderMarkdown, renderInlineMarkdown, isVisible, escapeHtml, allQuestions, highlightCode, estimateSeconds } = await import(base + '/app/render.mjs');
+const { renderMarkdown, renderInlineMarkdown, isVisible, escapeHtml, allQuestions, highlightCode, estimateSeconds, seedAnswers, hasRecommendedOption, scaleButtons } = await import(base + '/app/render.mjs');
 const { t: translate, resolveLocale } = await import(base + '/app/i18n.mjs');
 // Form text in the user's language; the server resolves it from the spec or profile.
 let locale = resolveLocale(navigator.language) || 'en';
@@ -165,38 +165,23 @@ window.addEventListener('message', (e) => {
   }
 });
 
-// The agent's recommendation: badges on options, plus one advice row with the
-// reason and a one-click "Use recommended".
 // The label the user saw for an option value (the review shows labels, not ids).
 function optionLabel(q, value) {
   const o = Array.isArray(q.options) ? q.options.find((x) => x.value === value) : null;
   return o ? o.label : String(value);
 }
-function recValues(q) {
-  if (q.recommended === undefined) return [];
-  return Array.isArray(q.recommended) ? q.recommended : [q.recommended];
-}
 function recBadge(q, value) {
-  return recValues(q).includes(value) ? '<span class="rec-badge">' + trh('rec.badge') + '</span>' : '';
+  const recommended = Array.isArray(q.recommended) ? q.recommended.includes(value) : q.recommended === value;
+  if (!recommended) return '';
+  const why = q.recommendedWhy ? ' title="' + escapeHtml(q.recommendedWhy) + '"' : '';
+  return '<span class="rec-badge"' + why + '>' + trh('rec.badge') + '</span>';
 }
-function recDisplay(q) {
-  if (q.type === 'boolean') return tr(q.recommended ? 'q.yes' : 'q.no');
-  if (Array.isArray(q.options)) {
-    return recValues(q).map((v) => optionLabel(q, v)).join(', ');
-  }
-  return String(q.recommended);
-}
-function sameAsRecommended(q) {
-  const v = state.answers[q.id];
-  if (Array.isArray(q.recommended)) return Array.isArray(v) && v.length === q.recommended.length && q.recommended.every((x) => v.includes(x));
-  return v === q.recommended;
-}
-function adviceHtml(q) {
-  if (q.recommended === undefined) return '';
-  return '<div class="advice"><div class="advice-main"><span class="rec-badge">' + trh('rec.badge') + '</span>' +
-    '<span class="advice-value">' + escapeHtml(recDisplay(q)) + '</span>' +
-    (sameAsRecommended(q) ? '' : '<button type="button" class="use-rec" data-use-rec="' + escapeHtml(q.id) + '">' + trh('rec.use') + '</button>') + '</div>' +
-    (q.recommendedWhy ? '<div class="advice-why">' + renderInlineMarkdown(q.recommendedWhy) + '</div>' : '') + '</div>';
+function suggestionHtml(q, value) {
+  if (q.recommended === undefined || hasRecommendedOption(q, state.spec.settings)) return '';
+  return '<div class="suggestion"><span class="rec-badge">' + trh('rec.badge') + '</span>' +
+    '<span class="suggestion-value">' + escapeHtml(q.recommended) + '</span>' +
+    (value === q.recommended ? '' : '<button type="button" class="use-rec" data-use-rec="' + escapeHtml(q.id) + '">' + trh('rec.use') + '</button>') +
+    (q.recommendedWhy ? '<span class="suggestion-why">' + renderInlineMarkdown(q.recommendedWhy) + '</span>' : '') + '</div>';
 }
 
 // A design option shows its picture, or a live thumbnail of its preview.
@@ -207,6 +192,12 @@ function visualMedia(o) {
       escapeHtml(previewSrc(o.preview)) + '" title="' + escapeHtml(o.label) + '"></iframe></span>';
   }
   return '';
+}
+
+function segmentHtml(q, value, answer, label) {
+  const selected = answer === value;
+  return '<button type="button" class="seg' + (selected ? ' sel' : '') + '" aria-pressed="' + selected +
+    '" data-seg="' + escapeHtml(q.id) + '" data-value="' + value + '">' + label + recBadge(q, value) + '</button>';
 }
 
 function questionHtml(q) {
@@ -254,21 +245,18 @@ function questionHtml(q) {
   } else if (q.type === 'number') {
     body = '<input class="text-input num" type="number" data-field="' + escapeHtml(q.id) + '" min="' + q.min + '" max="' + q.max + '" step="' + q.step + '" value="' + escapeHtml(val == null ? '' : val) + '" placeholder="' + escapeHtml(q.placeholder || '') + '">';
   } else if (q.type === 'scale') {
-    let segs = '';
-    for (let v = q.min; v <= q.max; v += q.step) {
-      segs += '<button type="button" class="seg' + (val === v ? ' sel' : '') + (q.recommended === v ? ' rec' : '') + '" data-seg="' + escapeHtml(q.id) + '" data-value="' + v + '">' + v + '</button>';
-    }
     const labels = Array.isArray(q.scaleLabels) && q.scaleLabels.length
       ? '<div class="scale-labels"><span>' + escapeHtml(q.scaleLabels[0]) + '</span><span>' + escapeHtml(q.scaleLabels[q.scaleLabels.length - 1]) + '</span></div>' : '';
     if (state.spec.settings.scaleStyle === 'slider') {
-      body = '<input type="range" class="range" data-range="' + escapeHtml(q.id) + '" min="' + q.min + '" max="' + q.max + '" step="' + q.step + '" value="' + (val == null ? q.min : val) + '" aria-label="' + escapeHtml(q.label) + '">' + labels;
+      body = '<input type="range" class="range" data-range="' + escapeHtml(q.id) + '" min="' + q.min + '" max="' + q.max + '" step="' + q.step + '" value="' + escapeHtml(val == null ? q.min : val) + '" aria-label="' + escapeHtml(q.label) + '">' + labels;
     } else {
-      body = '<div class="segs">' + segs + '</div>' + labels;
+      body = '<div class="segs">';
+      for (const value of scaleButtons(q)) body += segmentHtml(q, value, val, value);
+      body += '</div>' + labels;
     }
   } else if (q.type === 'boolean') {
-    body = '<div class="segs">' +
-      '<button type="button" class="seg' + (val === true ? ' sel' : '') + (q.recommended === true ? ' rec' : '') + '" data-seg="' + escapeHtml(q.id) + '" data-value="true">' + trh('q.yes') + '</button>' +
-      '<button type="button" class="seg' + (val === false ? ' sel' : '') + (q.recommended === false ? ' rec' : '') + '" data-seg="' + escapeHtml(q.id) + '" data-value="false">' + trh('q.no') + '</button></div>';
+    body = '<div class="segs">' + segmentHtml(q, true, val, trh('q.yes')) +
+      segmentHtml(q, false, val, trh('q.no')) + '</div>';
   } else if (q.type === 'matrix') {
     const chosen = state.answers[q.id] && typeof state.answers[q.id] === 'object' ? state.answers[q.id] : {};
     body = '<div class="mx"><table><thead><tr><th></th>' +
@@ -315,8 +303,7 @@ function questionHtml(q) {
     (q.intro ? '<div class="md">' + renderMarkdown(q.intro) + '</div>' : '') +
     (q.explanation ? '<div class="explanation md">' + renderMarkdown(q.explanation) + '</div>' : '') +
     (q.preview && q.preview.alwaysOpen ? previewInline(q.preview, 'q:' + q.id) : previewButton(q.preview, 'q:' + q.id)) +
-    adviceHtml(q) +
-    '<div class="q-body"' + (delegated ? ' inert' : '') + '>' + body + '</div>' +
+    '<div class="q-body"' + (delegated ? ' inert' : '') + '>' + body + suggestionHtml(q, val) + '</div>' +
     noteBlock +
     '<p class="err" hidden></p>' +
     '</div>';
@@ -747,6 +734,10 @@ function scheduleSave(immediate) {
   saveTimer = setTimeout(save, 500);
 }
 
+function progressJson() {
+  return JSON.stringify({ answers: state.answers, other: state.other, notes: state.notes, skipped: skippedKeys(), delegated: delegatedKeys() });
+}
+
 async function save() {
   if (state.submitted) return;
   if (saving) { saveQueued = true; return; }
@@ -755,7 +746,7 @@ async function save() {
     await fetch(base + '/api/progress', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ answers: state.answers, other: state.other, notes: state.notes, skipped: skippedKeys(), delegated: delegatedKeys() }),
+      body: progressJson(),
     });
     setSaveState(tr('save.saved'));
   } catch {
@@ -944,6 +935,7 @@ mainEl.addEventListener('click', (e) => {
   const delegate = t.closest('[data-delegate]');
   if (delegate) {
     const id = delegate.dataset.delegate;
+    const before = visibleKey();
     if (state.delegated[id]) {
       delete state.delegated[id];
     } else {
@@ -953,7 +945,6 @@ mainEl.addEventListener('click', (e) => {
       state.other[id] = '';
       showError(id, null);
     }
-    const before = visibleKey();
     scheduleSave(true); refreshQuestion(id);
     if (visibleKey() !== before) render(false);
     return;
@@ -974,6 +965,7 @@ mainEl.addEventListener('click', (e) => {
   const skip = t.closest('[data-skip]');
   if (skip) {
     const id = skip.dataset.skip;
+    const before = visibleKey();
     if (state.skipped[id]) {
       delete state.skipped[id];
     } else {
@@ -981,7 +973,9 @@ mainEl.addEventListener('click', (e) => {
       state.answers[id] = undefined;
       state.other[id] = '';
     }
-    scheduleSave(true); refreshQuestion(id); return;
+    scheduleSave(true); refreshQuestion(id);
+    if (visibleKey() !== before) render(false);
+    return;
   }
   const rankBtn = t.closest('[data-rank]');
   if (rankBtn) {
@@ -1004,7 +998,10 @@ mainEl.addEventListener('click', (e) => {
     const before = visibleKey();
     state.answers[id] = q.type === 'boolean' ? seg.dataset.value === 'true' : Number(seg.dataset.value);
     delete state.skipped[id];
-    qEl(id).querySelectorAll('.seg').forEach((s) => s.classList.toggle('sel', s === seg));
+    qEl(id).querySelectorAll('.seg').forEach((s) => {
+      s.classList.toggle('sel', s === seg);
+      s.setAttribute('aria-pressed', String(s === seg));
+    });
     showError(id, null);
     onChoiceChange(before);
   }
@@ -1277,7 +1274,7 @@ function activeChoiceQuestion() {
 document.addEventListener('keydown', (e) => {
   if (state.submitted) return;
   const tag = (e.target.tagName || '').toLowerCase();
-  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+  if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.closest('.md-table')) return;
   if (e.key === 'Escape') { $('#help').hidden = true; closeSettings(); closePreview(); return; }
   if (!$('#previewPanel').hidden) return;
   if (e.key === '?') { e.preventDefault(); toggleHelp(); return; }
@@ -1286,8 +1283,14 @@ document.addEventListener('keydown', (e) => {
     if (!q) return;
     const idx = Number(e.key) - 1;
     const before = visibleKey();
-    if (q.type === 'boolean') { if (idx > 1) return; state.answers[q.id] = idx === 0; }
-    else if (q.type === 'scale') { const v = q.min + idx * q.step; if (v > q.max) return; state.answers[q.id] = v; }
+    if (q.type === 'boolean' || (q.type === 'scale' && state.spec.settings.scaleStyle !== 'slider')) {
+      const button = qEl(q.id)?.querySelectorAll('.seg')[idx];
+      if (!button) return;
+      e.preventDefault();
+      button.click();
+      return;
+    }
+    if (q.type === 'scale') { const v = q.min + idx * q.step; if (v > q.max) return; state.answers[q.id] = v; }
     else if (q.options && q.options[idx]) {
       const value = q.options[idx].value;
       if (q.type === 'single' || (q.type === 'visual' && !q.multiple)) state.answers[q.id] = value;
@@ -1306,7 +1309,7 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('beforeunload', () => {
   localSave();
   if (!state.submitted && navigator.sendBeacon) {
-    try { navigator.sendBeacon(base + '/api/progress', new Blob([JSON.stringify({ answers: state.answers, other: state.other, notes: state.notes, skipped: skippedKeys() })], { type: 'application/json' })); } catch { /* ignore */ }
+    try { navigator.sendBeacon(base + '/api/progress', new Blob([progressJson()], { type: 'application/json' })); } catch { /* ignore */ }
   }
 });
 
@@ -1323,12 +1326,14 @@ function openStream() {
   es.addEventListener('state', (e) => { const d = JSON.parse(e.data); state.revision = d.revision || state.revision; if (d.status === 'submitted') onRemoteSubmit(); });
   es.addEventListener('appended', (e) => {
     const d = JSON.parse(e.data);
-    const before = state.spec ? allQuestions(state.spec).length : 0;
+    const before = new Set(allQuestions(state.spec).map((q) => q.id));
     state.spec = d.spec;
     state.revision = d.revision;
     indexSpec();
     state.pages = buildPages(state.spec);
-    const added = allQuestions(state.spec).length - before;
+    const newQuestions = allQuestions(state.spec).filter((q) => !before.has(q.id));
+    seedAnswers(newQuestions, state, state.spec.settings);
+    const added = newQuestions.length;
     if (added > 0) toast(tr(added === 1 ? 'toast.added.one' : 'toast.added.other', { n: added }));
     render();
   });
@@ -1397,11 +1402,6 @@ async function boot() {
   indexSpec();
   state.pages = buildPages(state.spec);
 
-  for (const q of allQuestions(state.spec)) {
-    if (q.default !== undefined && isEmpty(state.answers[q.id])) state.answers[q.id] = q.default;
-    if (q.type === 'rank' && isEmpty(state.answers[q.id])) state.answers[q.id] = q.options.map((o) => o.value);
-  }
-
   localRestore();
   try {
     const res = await fetch(base + '/api/progress');
@@ -1414,6 +1414,8 @@ async function boot() {
       if (p && Array.isArray(p.delegated)) for (const id of p.delegated) state.delegated[id] = true;
     }
   } catch { /* ignore */ }
+
+  seedAnswers(allQuestions(state.spec), state, state.spec.settings);
 
   if (state.status === 'submitted') {
     onRemoteSubmit();

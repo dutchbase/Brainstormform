@@ -195,8 +195,12 @@ Design example checklist:
 - Mark only genuinely required questions as `required: true`.
 - **Recommend an answer.** Add `recommended` with a one-sentence
   `recommendedWhy` to nearly every `single`, `multi`, `visual`, `boolean` and
-  `scale` question where you have a sensible default. Many users cannot judge
-  technical options and rely on your advice; it is never pre-filled.
+  `scale` question where you have a sensible default. The form preselects
+  matching options and adds a **Recommended** badge. Saved answers, **Skip**,
+  **You decide**, and explicit defaults take precedence. Users can edit their
+  selection before confirming. Fields without matching options offer **Use recommended**.
+- Use Markdown pipe tables in intros, explanations, and Markdown previews for
+  comparisons. Use fenced code when you want to show the Markdown source.
 - Read `delegated` in the answers: those are questions the user answered with
   **You decide**. Choose for them, then tell the user what you chose and why.
 - Prefer `single`/`multi` with concrete options over open text; add `allowOther`
