@@ -84,7 +84,7 @@ async function findModel() {
     const handle = await open(model.path, constants.O_RDONLY | constants.O_NONBLOCK);
     try {
       if (!(await handle.stat()).isFile()) return null;
-      const { bytesRead } = await handle.read(Buffer.alloc(1));
+      const { bytesRead } = await handle.read(Buffer.alloc(1), 0, 1, 0);
       return bytesRead ? model : null;
     } finally {
       await handle.close();
