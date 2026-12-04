@@ -73,7 +73,9 @@ if (fs.existsSync(marker('badInference'))) {
   console.error('private process output');
   process.exit(1);
 }
-if (!fs.existsSync(marker('empty'))) console.log('  Local text <example>  ');
+// Whisper 1.9.5 suppresses its segment callbacks if stdin is also the default output name.
+const outputName = args.includes('-of') ? args[args.indexOf('-of') + 1] : '-';
+if (outputName !== '-' && !fs.existsSync(marker('empty'))) console.log('  Local text <example>  ');
 `), { mode: 0o755 });
   await fsp.writeFile(model, 'model fixture');
   return {
@@ -137,6 +139,9 @@ test('speech probe distinguishes unavailable components and retries a failed inf
   await env.set('badInference');
   assert.deepEqual(await probeSpeech(), { available: false, reason: 'probe_failed' });
   await env.clear('badInference');
+  await env.set('empty');
+  assert.deepEqual(await probeSpeech(), { available: false, reason: 'probe_failed' });
+  await env.clear('empty');
   await env.set('noAAC');
   assert.deepEqual(await probeSpeech(), { available: false, reason: 'probe_failed' });
   await env.clear('noAAC');

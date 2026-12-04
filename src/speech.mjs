@@ -178,8 +178,9 @@ function wav(pcm) {
 }
 
 async function infer(chain, pcm, signal) {
+  // With stdin input, Whisper 1.9.5 needs a distinct output name to print segments.
   const result = await run(chain.whisper, [
-    '-m', chain.model, '-f', '-', '-t', '4', '-ng', '-l', 'auto', '-np', '-nt',
+    '-m', chain.model, '-f', '-', '-of', 'brainstormform', '-t', '4', '-ng', '-l', 'auto', '-np', '-nt',
   ], wav(pcm), { signal, limit: 128 * 1024, errorCode: 'transcription_failed' });
   return result.toString('utf8').trim();
 }
@@ -208,10 +209,11 @@ let successfulKey;
 let runningProbe;
 
 async function checkChain(chain, signal) {
-  // Synthetic 440 Hz tone fixtures contain no speech or personal data.
+  // The fixtures contain a synthetic voice saying “This is a test of speech recognition.”
   for (const [mime, ext] of [['audio/webm', 'webm'], ['audio/mp4', 'mp4']]) {
     const bytes = await readFile(new URL(`./speech-fixtures/probe.${ext}`, import.meta.url));
-    await infer(chain, await decode(chain.ffmpeg, bytes, mime, signal), signal);
+    const text = await infer(chain, await decode(chain.ffmpeg, bytes, mime, signal), signal);
+    if (!text) throw new Error('probe_failed');
   }
   successfulKey = chain.key;
   return availability;
