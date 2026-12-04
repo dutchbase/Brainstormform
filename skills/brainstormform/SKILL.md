@@ -118,6 +118,56 @@ session.
 Prefer MCP over the CLI. Read the `brainstormform://guide` resource for the full
 format.
 
+## Local dictation setup
+
+The opening response includes `speech`. A working chain enables dictation in
+supported secure browsers regardless of the installation preference. Opening a
+form, checking status and recording never install anything.
+
+1. If `speech.canOfferInstall` is true on Arch/Omarchy or macOS with Homebrew,
+   check the missing pieces on the form host with `command -v ffmpeg`,
+   `command -v whisper-cli` and the model path in the installation guide.
+   Use the package manager's read-only preview to estimate the download including
+   missing dependencies. On Arch run
+   `pacman -Sp --needed --print-format '%n %s' <packages>` (sizes in bytes).
+   On macOS use `HOMEBREW_NO_AUTO_UPDATE=1 brew install --dry-run <formulae>`,
+   then use the corresponding uncached bottle sizes if the preview omits totals.
+   Say when the package manager cannot determine a size. The multilingual model
+   is about 142 MiB when needed.
+2. Before asking the user, run `speech_settings({ action: "claim" })` or
+   `brainstormform speech claim`. Ask only if the result includes an `offerId`.
+   State which packages and model are needed, the expected download and that
+   audio is processed on the form host. Keep typing available while the user
+   decides. An offer expires after ten minutes.
+3. On explicit consent, run `accept` with that exact `offerId` and wait for
+   success before installing. On refusal run `decline` immediately and continue
+   the form. Use `release` when you abandon an offer without a decision. A
+   declined preference persists until the user resets it in form settings.
+4. Install only the required official packages. Use
+   `sudo pacman -S --needed whisper-cpp ffmpeg` on Arch/Omarchy or
+   `brew install whisper.cpp ffmpeg` on macOS, with already working packages
+   omitted. If a probe failed with both binaries installed, identify the
+   defective component before proposing a repair.
+5. If the multilingual model is missing or defective, download the pinned
+   `ggml-base.bin` into a temporary file in
+   `${XDG_CONFIG_HOME:-$HOME/.config}/brainstormform/models/`. Use the
+   [pinned model download](https://huggingface.co/ggerganov/whisper.cpp/resolve/fb5ed9369c26eaf08392504d8446da431e0fffb9/ggml-base.bin)
+   and verify SHA-256
+   `60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe`.
+   Rename the verified file atomically to `ggml-base.bin` in the same directory.
+   Run `brainstormform speech status` or `speech_settings({ action: "status" })`
+   to verify the local conversion and inference chain, then have the form
+   refresh speech status in Settings.
+
+If an accepted setup still fails, explain the repair for its current reason.
+For `runtime_missing` or `converter_missing`, check the corresponding binary
+and the agent and form server's `PATH`. For `model_missing`, check that the
+pinned file is readable under the same XDG config root. For `probe_failed`,
+check the model checksum and reinstall the defective official package if
+needed. Ask before changing installed software or downloading files. For other
+hosts, give manual setup instructions if asked and use the same local status
+check.
+
 ## Waiting for Finish
 
 The user may need many minutes. Do not rely on notifications (many agents, Codex

@@ -137,3 +137,21 @@ brainstormform profile clear
 | `3` | `wait` timed out |
 | `4` | Session still open / append rejected because it is closed |
 | `5` | Server exited before submission |
+
+## Optional dictation settings
+
+`ask` adds `speech` to its response alongside the existing session fields.
+`brainstormform speech status` reports the same
+`{ available, reason, installationPreference, canOfferInstall }`. The status
+is determined by a local check. `installationPreference` is `unset`,
+`accepted` or `declined`. A working manually configured chain stays available
+with any preference.
+
+An agent calls `brainstormform speech claim` before offering installation.
+Ask only if it returns an `offerId`. The ID expires after ten minutes.
+After the user decides, call `brainstormform speech accept <offerId>` or
+`brainstormform speech decline <offerId>`. Call
+`brainstormform speech release <offerId>` to abandon the offer without a
+decision. The commands record preferences and never install software.
+A user can reset a refusal in the form's Settings. See
+[installation](install.md#optional-local-dictation) for setup and repair.

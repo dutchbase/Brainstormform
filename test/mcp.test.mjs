@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 // Own session root: these tests start real form servers.
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'bf-mcp-'));
 process.env.XDG_RUNTIME_DIR = ROOT;
+process.env.XDG_CONFIG_HOME = ROOT;
 
 const { handle: mcpHandle, waitCap } = await import('../src/mcp.mjs');
 const { stopSession, sessionDir, createSession } = await import('../src/session.mjs');
@@ -82,7 +83,7 @@ test('mcp: initialize, tools/list, resources, ping and errors', async () => {
   const list = await mcpHandle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
   assert.deepEqual(
     list.result.tools.map((t) => t.name),
-    ['ask_questions', 'read_answers', 'add_questions', 'wait_for_answers', 'get_profile'],
+    ['ask_questions', 'read_answers', 'add_questions', 'wait_for_answers', 'speech_settings', 'get_profile'],
   );
 
   assert.deepEqual(
@@ -168,6 +169,8 @@ test('ask_questions tells the agent to wait next', async () => {
   const c = client();
   const info = await openSession(c);
   assert.match(info.next, /wait_for_answers/);
+  assert.equal(typeof info.speech.available, 'boolean');
+  assert.equal(typeof info.speech.canOfferInstall, 'boolean');
 });
 
 test('ask_questions hints when few questions carry a recommendation', async () => {

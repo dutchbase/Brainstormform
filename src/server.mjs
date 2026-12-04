@@ -12,7 +12,8 @@ import { evaluateShowIf } from './render.mjs';
 import { previewDoc, PREVIEW_CSP } from './preview.mjs';
 import { resolveLocale } from './i18n.mjs';
 import { parseArgs } from './args.mjs';
-import { MAX_AUDIO_BYTES, probeSpeech, speechMimeType, transcribeAudio } from './speech.mjs';
+import { MAX_AUDIO_BYTES, speechMimeType, transcribeAudio } from './speech.mjs';
+import { speechSettings } from './speech-settings.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UI_PATH = path.join(__dirname, 'ui.html');
@@ -283,7 +284,7 @@ export async function startServer({
         signal.throwIfAborted();
         if (!res.destroyed) sendJson(res, 200, { text });
       } else {
-        const speech = await probeSpeech({ signal });
+        const speech = await speechSettings(operation, undefined, { signal });
         signal.throwIfAborted();
         if (!res.destroyed) sendJson(res, 200, { speech });
       }
@@ -442,7 +443,7 @@ export async function startServer({
         sendJson(res, 403, { error: 'forbidden_origin' });
       } else if (req.method === 'GET' && rest.length === 2) {
         await handleSpeech(req, res, 'status');
-      } else if (req.method === 'POST' && rest.length === 3 && rest[2] === 'transcribe') {
+      } else if (req.method === 'POST' && rest.length === 3 && ['transcribe', 'reset'].includes(rest[2])) {
         await handleSpeech(req, res, rest[2]);
       } else {
         sendJson(res, 404, { error: 'not_found' });

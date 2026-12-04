@@ -6,6 +6,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { normalizeSpec, schemaText, guideText, VERSION, SpecError, normalizeProfile, profileSummary, recommendationHint } from './schema.mjs';
 import { formatAnswers, progressRecord } from './render.mjs';
 import { parseArgs } from './args.mjs';
+import { speechActions, speechSettings } from './speech-settings.mjs';
 import {
   createSession,
   startDetachedServer,
@@ -147,6 +148,7 @@ async function cmdAsk(args) {
     sessionId: id,
     url: meta.url,
     pid: meta.pid,
+    speech: await speechSettings(),
     profile: profileSummary(profile),
     profileHint: profile
       ? 'Tailor your questions to this profile. Run `brainstormform profile` for the full details.'
@@ -481,6 +483,7 @@ Usage:
   brainstormform export <id> --to <dir>        # materialise a finished session
   brainstormform archive list
   brainstormform profile [set <file|-> | path | clear]
+  brainstormform speech status|claim|accept <offerId>|decline <offerId>|release <offerId>
   brainstormform setup [--target claude,codex,opencode] [--yes]
   brainstormform doctor [--json]
   brainstormform update [--check]
@@ -488,7 +491,7 @@ Usage:
   brainstormform list | stop <id> | resume <id> | cleanup
   brainstormform schema | guide | mcp | version
 
-ask prints {"sessionId","url","pid","profile"}. Answers are saved to the server as the user
+ask prints {"sessionId","url","pid","profile","speech"}. Answers are saved to the server as the user
 types, so "progress" reflects live input and "add" can append follow-up questions
 while the user is still answering. "wait" resolves only when the user finishes.
 Run "brainstormform guide" for the question format.
@@ -533,6 +536,12 @@ export async function main(argv) {
       return cmdCleanup();
     case 'profile':
       return cmdProfile(args);
+    case 'speech': {
+      const [action, offerId] = args._;
+      if (!speechActions.includes(action)) return fail('usage: brainstormform speech status|claim|accept <offerId>|decline <offerId>|release <offerId>');
+      print(await speechSettings(action, offerId));
+      return 0;
+    }
     case 'schema':
       process.stdout.write(schemaText() + '\n');
       return 0;

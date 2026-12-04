@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizeSpec, VERSION, SpecError, guideText, profileSummary, recommendationHint } from './schema.mjs';
 import { formatAnswers, progressRecord } from './render.mjs';
+import { speechActions, speechSettings } from './speech-settings.mjs';
 import {
   createSession,
   startDetachedServer,
@@ -227,7 +228,10 @@ async function callAsk(args, ctx = {}) {
   const { id } = await createSession(normalized, { keep, saveProfile: saveAsProfile });
   const meta = await startDetachedServer(id, { open, idleTimeout: 3600 });
   startWatch(id);
-  const info = { sessionId: id, url: meta.url, status: 'open', profile: profileSummary(await readProfile()), next: NEXT_AFTER_ASK };
+  const info = {
+    sessionId: id, url: meta.url, status: 'open', profile: profileSummary(await readProfile()),
+    speech: await speechSettings('status', undefined, { signal: ctx.signal }), next: NEXT_AFTER_ASK,
+  };
   const hint = recommendationHint(normalized);
   if (hint) info.hint = hint;
 
@@ -350,6 +354,15 @@ export async function handle(msg, ctx = {}) {
           inputSchema: WAIT_SCHEMA,
         },
         {
+          name: 'speech_settings',
+          description: 'Check the local speech chain or manage a single installation offer. Claim before asking. Accept only after explicit user consent, decline on refusal, or release an abandoned offer.',
+          inputSchema: {
+            type: 'object',
+            properties: { action: { enum: speechActions }, offerId: { type: 'string' } },
+            required: ['action'],
+          },
+        },
+        {
           name: 'get_profile',
           description: 'Read the global user profile (identity, experience level and wording preferences) so questions can be tailored. Returns { configured:false } when the user has no profile yet; then ask with preset:"profile", saveAsProfile:true. For follow-up forms in the same session you already have it — do not fetch again.',
           inputSchema: { type: 'object', properties: {} },
@@ -392,6 +405,10 @@ export async function handle(msg, ctx = {}) {
       if (name === 'read_answers') return ok(id, await callRead(args));
       if (name === 'add_questions') return ok(id, await callAdd(args));
       if (name === 'wait_for_answers' || name === 'get_answers') return ok(id, await callWait(args, ctx));
+      if (name === 'speech_settings') {
+        if (!speechActions.includes(args.action)) return ok(id, textResult('invalid_speech_action', true));
+        return ok(id, textResult(await speechSettings(args.action, args.offerId, { signal: ctx.signal })));
+      }
       if (name === 'get_profile') return ok(id, await callGetProfile());
       return ok(id, textResult('Unknown tool "' + name + '"', true));
     } catch (err) {

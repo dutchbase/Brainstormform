@@ -157,3 +157,46 @@ rm -rf ~/.agents/skills/brainstormform ~/.agents/skills/brainstorming \
   manually. On headless machines there is no browser to open.
 - **The agent never uses Brainstormform** — install the skill
   (`brainstormform install-skill`) and restart the agent.
+
+## Optional local dictation
+
+Dictation uses FFmpeg and CPU inference with whisper.cpp and the multilingual
+base model. Brainstormform checks the chain locally. Opening a form or checking
+status leaves the software installed on the host as it is.
+
+On Arch/Omarchy the official packages are
+[`whisper-cpp`](https://archlinux.org/packages/extra/x86_64/whisper-cpp/) and
+`ffmpeg`. On macOS with Homebrew they are
+[`whisper.cpp`](https://formulae.brew.sh/formula/whisper.cpp) and `ffmpeg`.
+After explicit consent, install the packages still needed on the form host.
+
+Download the [pinned multilingual base model](https://huggingface.co/ggerganov/whisper.cpp/blob/fb5ed9369c26eaf08392504d8446da431e0fffb9/ggml-base.bin)
+(about 142 MiB), check its SHA-256 and move it into place on the same filesystem.
+
+```sh
+(
+  set -eu
+  models="${XDG_CONFIG_HOME:-$HOME/.config}/brainstormform/models"
+  mkdir -p "$models"
+  model_tmp=$(mktemp "$models/.ggml-base.XXXXXX")
+  trap 'rm -f -- "$model_tmp"' EXIT
+  curl --fail --location --proto '=https' --proto-redir '=https' \
+    'https://huggingface.co/ggerganov/whisper.cpp/resolve/fb5ed9369c26eaf08392504d8446da431e0fffb9/ggml-base.bin' \
+    --output "$model_tmp"
+  checksum='60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe'
+  if command -v sha256sum >/dev/null; then
+    printf '%s  %s\n' "$checksum" "$model_tmp" | sha256sum --check
+  else
+    printf '%s  %s\n' "$checksum" "$model_tmp" | shasum -a 256 --check
+  fi
+  node -e 'require("node:fs").renameSync(process.argv[1], process.argv[2])' \
+    "$model_tmp" "$models/ggml-base.bin"
+)
+brainstormform speech status
+```
+
+On other hosts, supply `ffmpeg` and `whisper-cli` on the form server's `PATH`
+and place the same model in the config directory. A successful status check
+enables dictation in a browser with microphone support and a secure context.
+Use HTTPS via Tailscale Serve on another device. In an open form, recheck status
+from Settings after installing or repairing the chain.

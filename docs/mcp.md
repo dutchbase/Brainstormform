@@ -7,14 +7,15 @@ notifications. Any MCP-capable agent can use it.
 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
-| `ask_questions` | the form spec, `open`, `waitSeconds`, `keep`, `preset`, `saveAsProfile` | `{ sessionId, url, profile }` |
+| `ask_questions` | the form spec, `open`, `waitSeconds`, `keep`, `preset`, `saveAsProfile` | `{ sessionId, url, profile, speech }` |
 | `read_answers` | `sessionId`, `format?`, `since?` | answers so far + `{ status, revision, answered, notes }` |
 | `add_questions` | `sessionId`, `questions` or `categories` | `{ revision, questionCount }` |
 | `wait_for_answers` | `sessionId`, `timeoutSeconds`, `format?` | final answers after Finish |
 | `get_profile` | — | `{ configured, profile, path, summary }` |
+| `speech_settings` | `action`, `offerId` for accept, decline or release | Local dictation status or installation offer result |
 
-`ask_questions` returns as soon as the form is live unless you pass
-`waitSeconds`, which blocks up to that long for the user to finish.
+`ask_questions` starts the form and checks local speech availability. Pass
+`waitSeconds` to also wait up to that long for the user to finish.
 `wait_for_answers` accepts `timeoutSeconds` (default 600); pass `0` to return
 immediately and poll instead of blocking. When the user has not pressed Finish
 yet it returns
@@ -120,3 +121,17 @@ brainstormform install-skill
 ```
 
 See [`skills/brainstormform/SKILL.md`](../skills/brainstormform/SKILL.md).
+
+## Dictation installation offers
+
+`ask_questions` includes `speech` when it returns an open session.
+Use `speech_settings({ action: "status" })` to recheck local availability.
+`canOfferInstall` indicates an unavailable chain with an unset preference and
+no active offer. On a host with a supported install route, call
+`speech_settings({ action: "claim" })` before asking permission. Proceed with
+the question only if the response contains an `offerId`.
+
+Call the tool again with the same `offerId` and action `accept` after explicit
+consent or `decline` after a refusal. Action `release` abandons the offer.
+Offers expire after ten minutes. The tool records the user's choice and leaves
+installation to the agent. See [local setup](install.md#optional-local-dictation).
