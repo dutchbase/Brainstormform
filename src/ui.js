@@ -1,5 +1,5 @@
 const base = document.documentElement.dataset.bfBase;
-const { renderMarkdown, renderInlineMarkdown, isVisible, escapeHtml, allQuestions, highlightCode, estimateSeconds, seedAnswers, hasRecommendedOption, scaleButtons } = await import(base + '/app/render.mjs');
+const { renderMarkdown, renderInlineMarkdown, isVisible, escapeHtml, allQuestions, highlightCode, estimateSeconds, seedAnswers, hasRecommendedOption, scaleButtons, mobileQuestion } = await import(base + '/app/render.mjs');
 const { t: translate, resolveLocale } = await import(base + '/app/i18n.mjs');
 // Form text in the user's language; the server resolves it from the spec or profile.
 let locale = resolveLocale(navigator.language) || 'en';
@@ -11,9 +11,11 @@ const STORE = 'brainstormform:' + token;
 const THEME_KEY = 'brainstormform:theme';
 const $ = (sel, root = document) => root.querySelector(sel);
 const mainEl = $('#main');
+const mobile = matchMedia('(max-width: 640px)');
+const motion = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
 
 const state = {
-  spec: null, revision: 0, status: 'open', pages: [], page: 0, dir: 'fwd',
+  spec: null, revision: 0, status: 'open', pages: [], page: 0, anchor: null, dir: 'fwd',
   byId: {}, previews: {}, answers: {}, other: {}, skipped: {}, delegated: {}, notes: {},
   submitted: false, review: false, startedAt: Date.now(), advanceTimer: null,
 };
@@ -46,11 +48,31 @@ function buildPages(spec) {
 }
 
 function visibleOnPage(i) {
-  return state.pages[i].questions.filter(isVisibleQ);
+  return state.pages[i]?.questions.filter(isVisibleQ) || [];
 }
 
 function visibleKey() {
-  return visibleOnPage(state.page).map((q) => q.id).join('|');
+  return shownQuestions().map((q) => q.id).join('|');
+}
+
+const visibleQuestions = () => allQuestions(state.spec).filter(isVisibleQ);
+const shownQuestions = () => mobile.matches ? visibleQuestions() : visibleOnPage(state.page);
+
+function syncMobileQuestion() {
+  const q = mobileQuestion(allQuestions(state.spec), visibleQuestions(), state.anchor, visibleOnPage(state.page)[0]);
+  if (q) {
+    state.anchor = q.id;
+    state.page = state.pages.findIndex((page) => page.questions.includes(q));
+  }
+  localSave();
+  return q;
+}
+
+function focusMobileHeading() {
+  const heading = $('.qlabel, .review h2', mainEl);
+  if (!heading) return;
+  heading.focus({ preventScroll: true });
+  heading.scrollIntoView({ block: 'start', behavior: motion() });
 }
 
 function clampPage() {
@@ -83,6 +105,7 @@ function previewButton(preview, key, cls) {
 }
 function previewInline(preview, key) {
   if (!preview) return '';
+  if (mobile.matches) return previewButton(preview, key);
   if (preview.render && preview.url) {
     return '<div class="pv-inline" data-pv-holder><iframe class="pv-scaled" data-device="auto" sandbox="allow-scripts" src="' + escapeHtml(previewSrc(preview)) +
       '" title="' + escapeHtml(preview.title || tr('pv.example')) + '" loading="lazy"></iframe></div>' + previewButton(preview, key, 'pv-under');
@@ -299,9 +322,11 @@ function questionHtml(q) {
     '<textarea class="ta note" rows="2" data-note-field="' + escapeHtml(q.id) + '" placeholder="' + trh('q.notePlaceholder') + '"' + (note ? '' : ' hidden') + '>' + escapeHtml(note) + '</textarea></div>';
 
   return '<div class="q' + (skipped ? ' skipped' : '') + (delegated ? ' delegated' : '') + '" data-qid="' + escapeHtml(q.id) + '" data-type="' + q.type + '" role="group" aria-labelledby="lbl_' + escapeHtml(q.id) + '">' +
-    '<div class="qlabel" id="lbl_' + escapeHtml(q.id) + '">' + renderInlineMarkdown(q.label) + (q.required ? '<span class="req" aria-hidden="true">*</span>' : '') + '</div>' +
+    '<div class="qlabel"' + (mobile.matches ? ' role="heading" aria-level="3" tabindex="-1"' : '') + ' id="lbl_' + escapeHtml(q.id) + '">' + renderInlineMarkdown(q.label) + (q.required ? '<span class="req" aria-hidden="true">*</span>' : '') + '</div>' +
     (q.intro ? '<div class="md">' + renderMarkdown(q.intro) + '</div>' : '') +
-    (q.explanation ? '<div class="explanation md">' + renderMarkdown(q.explanation) + '</div>' : '') +
+    (q.explanation ? (mobile.matches
+      ? '<details class="q-more"><summary>' + trh('mobile.more') + '</summary><div class="explanation md">' + renderMarkdown(q.explanation) + '</div></details>'
+      : '<div class="explanation md">' + renderMarkdown(q.explanation) + '</div>') : '') +
     (q.preview && q.preview.alwaysOpen ? previewInline(q.preview, 'q:' + q.id) : previewButton(q.preview, 'q:' + q.id)) +
     '<div class="q-body"' + (delegated ? ' inert' : '') + '>' + body + suggestionHtml(q, val) + '</div>' +
     noteBlock +
@@ -312,13 +337,15 @@ function questionHtml(q) {
 function render(scroll) {
   if (state.submitted) return;
   if (state.review) return renderReview();
-  clampPage();
+  const current = mobile.matches ? syncMobileQuestion() : null;
+  if (!mobile.matches) clampPage();
   const page = state.pages[state.page];
-  const vis = visibleOnPage(state.page);
-  const head = page.first
+  const vis = mobile.matches ? (current ? [current] : []) : visibleOnPage(state.page);
+  if (!mobile.matches && !page?.questions.some((q) => q.id === state.anchor)) state.anchor = vis[0]?.id || null;
+  const head = page && (mobile.matches ? current : page.first)
     ? '<div class="page-head" style="animation:rise .3s cubic-bezier(.2,.7,.2,1) both">' +
       // A flat question list gets one category named like the form: do not repeat the title.
-      (page.cat.title && page.cat.title !== state.spec.title ? '<h2>' + renderInlineMarkdown(page.cat.title) + '</h2>' : '') +
+      (page.cat.title && (mobile.matches || page.cat.title !== state.spec.title) ? '<h2>' + renderInlineMarkdown(page.cat.title) + '</h2>' : '') +
       (page.cat.intro ? '<div class="md">' + renderMarkdown(page.cat.intro) + '</div>' : '') +
       (page.cat.preview && page.cat.preview.alwaysOpen ? previewInline(page.cat.preview, 'cat:' + page.cat.id) : previewButton(page.cat.preview, 'cat:' + page.cat.id)) +
       '</div>'
@@ -327,7 +354,7 @@ function render(scroll) {
   mainEl.classList.remove('anim');
   trackInlineFrames(mainEl);
   updateFooter();
-  if (scroll !== false) window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (scroll !== false) window.scrollTo({ top: 0, behavior: motion() });
 }
 
 function refreshQuestion(id) {
@@ -362,6 +389,20 @@ function updateFooter() {
   const page = state.pages[state.page];
   $('#sectionLabel').textContent = page ? page.cat.title : '';
   $('#prev').classList.remove('wide');
+  $('#finish').hidden = mobile.matches;
+  if (mobile.matches) {
+    const visible = visibleQuestions();
+    const index = visible.findIndex((q) => q.id === state.anchor);
+    const total = visible.length;
+    $('.lbl', $('#prev')).textContent = ' ' + tr('mobile.previous');
+    $('#prev').disabled = index <= 0;
+    $('#next').disabled = false;
+    $('#next').textContent = tr(index + 1 < total ? 'mobile.next' : 'mobile.review');
+    $('#skipSection').hidden = true;
+    $('#pager').textContent = tr('progress.count', { n: index + 1, total });
+    $('#progressBar').style.transform = 'scaleX(' + (total ? (index + 1) / total : 0) + ')';
+    return;
+  }
   $('.lbl', $('#prev')).textContent = ' ' + tr('nav.back');
   const nextIdx = nextPage();
   $('#prev').disabled = prevPage() < 0;
@@ -372,7 +413,7 @@ function updateFooter() {
   $('#next').textContent = submitLabel + ' →';
   const visiblePages = state.pages.filter((_, i) => visibleOnPage(i).length).length;
   const passed = state.pages.slice(0, state.page + 1).filter((_, i) => visibleOnPage(i).length).length;
-  $('#progressBar').style.transform = 'scaleX(' + passed / visiblePages + ')';
+  $('#progressBar').style.transform = 'scaleX(' + (visiblePages ? passed / visiblePages : 0) + ')';
   const pager = $('#pager');
   const visibleQs = allQuestions(state.spec).filter(isVisibleQ);
   const firstHere = visibleOnPage(state.page)[0];
@@ -417,8 +458,16 @@ function showError(id, msg) {
   const host = qEl(id);
   if (!host) return;
   const err = host.querySelector('.err');
-  if (msg) { err.textContent = msg; err.hidden = false; host.classList.add('invalid'); }
-  else { err.hidden = true; host.classList.remove('invalid'); }
+  err.id = 'err_' + id;
+  err.hidden = !msg;
+  host.classList.toggle('invalid', !!msg);
+  if (msg) {
+    err.textContent = msg;
+    host.setAttribute('aria-describedby', err.id);
+  } else {
+    host.removeAttribute('aria-describedby');
+    host.querySelector('[aria-describedby="' + cssEscape(err.id) + '"]')?.removeAttribute('aria-describedby');
+  }
 }
 
 function validateAll() {
@@ -431,10 +480,28 @@ function validateAll() {
   return bad;
 }
 
+function focusInvalidQuestion(q, msg) {
+  showError(q.id, msg);
+  const host = qEl(q.id);
+  const field = host.querySelector('[data-other]:not([hidden]), [data-field], [data-range]');
+  host.tabIndex = -1;
+  const target = field || host;
+  target.setAttribute('aria-describedby', 'err_' + q.id);
+  target.focus({ preventScroll: true });
+  host.querySelector('.err').scrollIntoView({ block: 'nearest', behavior: motion() });
+}
+
 function goToQuestion(id) {
   for (let i = 0; i < state.pages.length; i++) {
     if (state.pages[i].questions.some((q) => q.id === id)) {
-      state.page = i; state.dir = 'fwd'; render();
+      state.page = i; state.anchor = id; state.dir = 'fwd'; render(!mobile.matches);
+      if (mobile.matches) {
+        const q = state.byId[id];
+        const msg = validateQuestion(q);
+        if (msg) focusInvalidQuestion(q, msg);
+        else focusMobileHeading();
+        return;
+      }
       for (const q of state.pages[i].questions) showError(q.id, validateQuestion(q));
       const el = qEl(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
@@ -443,6 +510,20 @@ function goToQuestion(id) {
 }
 
 function next() {
+  if (state.submitted || state.review) return;
+  if (mobile.matches) {
+    const visible = visibleQuestions();
+    const index = visible.findIndex((q) => q.id === state.anchor);
+    const q = visible[index];
+    const msg = q && validateQuestion(q);
+    if (msg) return focusInvalidQuestion(q, msg);
+    if (index + 1 >= visible.length) return finish();
+    state.dir = 'fwd';
+    state.anchor = visible[index + 1].id;
+    render(false);
+    focusMobileHeading();
+    return;
+  }
   const idx = nextPage();
   if (idx < 0) return finish();
   const bad = validateAll().filter((q) => state.pages[state.page].questions.includes(q));
@@ -450,6 +531,17 @@ function next() {
   state.page = idx; state.dir = 'fwd'; scheduleSave(true); render();
 }
 function prev() {
+  if (state.submitted || state.review) return;
+  if (mobile.matches) {
+    const visible = visibleQuestions();
+    const index = visible.findIndex((q) => q.id === state.anchor);
+    if (index <= 0) return;
+    state.dir = 'back';
+    state.anchor = visible[index - 1].id;
+    render(false);
+    focusMobileHeading();
+    return;
+  }
   const idx = prevPage();
   if (idx < 0) return;
   state.page = idx; state.dir = 'back'; save(); render();
@@ -517,7 +609,11 @@ function finish() {
   state.review = true;
   render();
 }
-function editAnswers() { state.review = false; render(); }
+function editAnswers() {
+  state.review = false;
+  render(!mobile.matches);
+  if (mobile.matches) focusMobileHeading();
+}
 
 function renderReview() {
   const foot = $('#foot');
@@ -526,9 +622,11 @@ function renderReview() {
   $('#next').hidden = true;
   $('#skipSection').hidden = true;
   $('#pager').hidden = true;
+  $('#prev').disabled = false;
+  $('#finish').hidden = false;
   $('#prev').classList.add('wide');
   $('.lbl', $('#prev')).textContent = ' ' + tr('nav.keepEditing');
-  $('#finish').textContent = tr('nav.confirm');
+  $('#finish').textContent = tr(mobile.matches ? 'mobile.finish' : 'nav.confirm');
   const rows = [];
   for (const cat of state.spec.categories) {
     const qs = cat.questions.filter(isVisibleQ);
@@ -552,11 +650,14 @@ function renderReview() {
       const note = (state.notes[q.id] || '').trim();
       rows.push('<div class="rv"><div class="rq">' + renderInlineMarkdown(q.label) + '</div>' +
         '<div class="ra' + (skipped || text === '—' ? ' empty' : '') + '">' + escapeHtml(text) + '</div>' +
-        (note ? '<div class="rv-note">Note: ' + escapeHtml(note) + '</div>' : '') + '</div>');
+        (note ? '<div class="rv-note">' + trh('q.note') + ': ' + escapeHtml(note) + '</div>' : '') +
+        (mobile.matches ? '<button class="btn ghost rv-edit" type="button" data-edit-question="' +
+          escapeHtml(q.id) + '">' + trh('mobile.edit') + '</button>' : '') + '</div>');
     }
   }
-  mainEl.innerHTML = '<div class="review"><h2>' + trh('review.title') + '</h2><p>' + trh('review.text') + '</p>' + rows.join('') + '</div>';
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  mainEl.innerHTML = '<div class="review"><h2 tabindex="-1">' + trh('review.title') + '</h2><p>' + trh('review.text') + '</p>' + rows.join('') + '</div>';
+  if (mobile.matches) focusMobileHeading();
+  else window.scrollTo({ top: 0, behavior: motion() });
 }
 
 const SUBMIT_RETRY_MS = [1000, 2000, 4000];
@@ -758,7 +859,7 @@ async function save() {
 }
 
 function localSave() {
-  try { localStorage.setItem(STORE, JSON.stringify({ answers: state.answers, other: state.other, notes: state.notes, skipped: state.skipped, delegated: state.delegated, page: state.page })); } catch { /* ignore */ }
+  try { localStorage.setItem(STORE, JSON.stringify({ answers: state.answers, other: state.other, notes: state.notes, skipped: state.skipped, delegated: state.delegated, page: state.page, anchor: state.anchor })); } catch { /* ignore */ }
 }
 function localRestore() {
   try {
@@ -770,7 +871,8 @@ function localRestore() {
     if (saved.notes) Object.assign(state.notes, saved.notes);
     if (saved.skipped) Object.assign(state.skipped, saved.skipped);
     if (saved.delegated) Object.assign(state.delegated, saved.delegated);
-    if (Number.isInteger(saved.page)) state.page = saved.page;
+    if (Number.isInteger(saved.page)) state.page = Math.max(0, Math.min(saved.page, state.pages.length - 1));
+    if (typeof saved.anchor === 'string') state.anchor = saved.anchor;
   } catch { /* ignore */ }
 }
 
@@ -840,12 +942,17 @@ function applyAnswerFromChange(host, t) {
 
 function onChoiceChange(before) {
   scheduleSave(true);
-  if (visibleKey() !== before) render(false);
+  if (visibleKey() !== before) syncVisibility();
   maybeAdvance();
 }
 
+function syncVisibility() {
+  if (!mobile.matches || !qEl(state.anchor) || !isVisibleQ(state.byId[state.anchor])) render(false);
+  else updateFooter();
+}
+
 function maybeAdvance() {
-  if (!state.spec.settings.autoAdvance) return;
+  if (mobile.matches || !state.spec.settings.autoAdvance) return;
   clearTimeout(state.advanceTimer);
   state.advanceTimer = setTimeout(() => { if (!state.review && !state.submitted) next(); }, 350);
 }
@@ -873,11 +980,13 @@ mainEl.addEventListener('change', (e) => {
 
 mainEl.addEventListener('input', (e) => {
   const t = e.target;
+  const before = mobile.matches ? visibleKey() : null;
   if (t.dataset && t.dataset.range !== undefined) {
     const id = t.dataset.range;
     state.answers[id] = Number(t.value);
     delete state.skipped[id];
     scheduleSave();
+    if (before !== null && visibleKey() !== before) syncVisibility();
     return;
   }
   if (t.dataset && t.dataset.other !== undefined) {
@@ -902,10 +1011,13 @@ mainEl.addEventListener('input', (e) => {
   if (q.type === 'textarea') { const c = t.parentElement.querySelector('.count'); if (c) c.textContent = t.value.length; }
   showError(q.id, null);
   scheduleSave();
+  if (before !== null && visibleKey() !== before) syncVisibility();
 });
 
 mainEl.addEventListener('click', (e) => {
   const t = e.target;
+  const edit = t.closest('[data-edit-question]');
+  if (edit) { state.review = false; goToQuestion(edit.dataset.editQuestion); return; }
   if (t.matches && t.matches('input[type=file]')) return;
   const pvBtn = t.closest('[data-preview]');
   if (pvBtn) { e.preventDefault(); e.stopPropagation(); openPreview(pvBtn.dataset.preview); return; }
@@ -946,7 +1058,7 @@ mainEl.addEventListener('click', (e) => {
       showError(id, null);
     }
     scheduleSave(true); refreshQuestion(id);
-    if (visibleKey() !== before) render(false);
+    if (visibleKey() !== before) syncVisibility();
     return;
   }
   const useRec = t.closest('[data-use-rec]');
@@ -959,7 +1071,7 @@ mainEl.addEventListener('click', (e) => {
     delete state.delegated[q.id];
     showError(q.id, null);
     scheduleSave(true); refreshQuestion(q.id);
-    if (visibleKey() !== before) render(false);
+    if (visibleKey() !== before) syncVisibility();
     return;
   }
   const skip = t.closest('[data-skip]');
@@ -974,7 +1086,7 @@ mainEl.addEventListener('click', (e) => {
       state.other[id] = '';
     }
     scheduleSave(true); refreshQuestion(id);
-    if (visibleKey() !== before) render(false);
+    if (visibleKey() !== before) syncVisibility();
     return;
   }
   const rankBtn = t.closest('[data-rank]');
@@ -1195,7 +1307,7 @@ function chooseDesign() {
   scheduleSave(true);
   closePreview();
   refreshQuestion(q.id);
-  if (visibleKey() !== before) render(false);
+  if (visibleKey() !== before) syncVisibility();
   maybeAdvance();
 }
 function closePreview() {
@@ -1268,13 +1380,13 @@ document.addEventListener('keydown', (e) => {
 function activeChoiceQuestion() {
   const focused = document.activeElement && document.activeElement.closest('[data-qid]');
   if (focused) { const q = state.byId[focused.dataset.qid]; if (q && (q.type === 'single' || q.type === 'multi' || q.type === 'visual' || q.type === 'boolean' || q.type === 'scale')) return q; }
-  return visibleOnPage(state.page).find((q) => ['single', 'multi', 'visual', 'boolean', 'scale'].includes(q.type) && isEmpty(state.answers[q.id]) && !state.skipped[q.id]);
+  return (mobile.matches ? [state.byId[state.anchor]].filter(Boolean) : visibleOnPage(state.page)).find((q) => ['single', 'multi', 'visual', 'boolean', 'scale'].includes(q.type) && isEmpty(state.answers[q.id]) && !state.skipped[q.id]);
 }
 
 document.addEventListener('keydown', (e) => {
   if (state.submitted) return;
   const tag = (e.target.tagName || '').toLowerCase();
-  if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.closest('.md-table')) return;
+  if ((mobile.matches && tag === 'button') || tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.closest('.md-table')) return;
   if (e.key === 'Escape') { $('#help').hidden = true; closeSettings(); closePreview(); return; }
   if (!$('#previewPanel').hidden) return;
   if (e.key === '?') { e.preventDefault(); toggleHelp(); return; }
@@ -1298,6 +1410,7 @@ document.addEventListener('keydown', (e) => {
     } else return;
     delete state.skipped[q.id];
     e.preventDefault();
+    if (mobile.matches) refreshQuestion(q.id);
     onChoiceChange(before);
     return;
   }
@@ -1305,6 +1418,28 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowLeft') prev();
   else if (e.key === 'ArrowRight') next();
 });
+
+mainEl.addEventListener('focusin', (e) => {
+  const question = e.target.closest('[data-qid]');
+  if (!mobile.matches && question) state.anchor = question.dataset.qid;
+});
+
+mobile.addEventListener('change', () => {
+  clearTimeout(state.advanceTimer);
+  if (state.spec && !state.submitted) render(false);
+});
+
+if (window.visualViewport) {
+  const updateKeyboardInset = () => {
+    const viewport = window.visualViewport;
+    const editing = document.activeElement?.matches('input, textarea');
+    const inset = editing && viewport.scale === 1
+      ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0;
+    document.documentElement.style.setProperty('--keyboard-inset', inset + 'px');
+  };
+  window.visualViewport.addEventListener('resize', updateKeyboardInset);
+  window.visualViewport.addEventListener('scroll', updateKeyboardInset);
+}
 
 window.addEventListener('beforeunload', () => {
   localSave();

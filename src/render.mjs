@@ -284,6 +284,13 @@ export function allQuestions(spec) {
   return spec.categories.flatMap((category) => category.questions);
 }
 
+export function mobileQuestion(questions, visible, anchor, fallback) {
+  const index = questions.findIndex((q) => q.id === anchor);
+  if (index < 0) return fallback || visible[0];
+  const available = new Set(visible);
+  return questions.slice(index).find((q) => available.has(q)) || visible.at(-1);
+}
+
 function unwrap(entry) {
   return entry && typeof entry === 'object' && !Array.isArray(entry) && 'type' in entry && 'value' in entry
     ? entry.value

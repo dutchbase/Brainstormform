@@ -8,6 +8,9 @@ All notable changes to Brainstormform are documented here. The format is based o
 
 ### Added
 
+- One question at a time on screens up to 640 CSS pixels, with per-question
+  navigation and editing from the answer review.
+
 - Markdown pipe tables in form content and Markdown previews, with column
   alignment and keyboard-scrollable overflow. Fenced code displays literal source.
 

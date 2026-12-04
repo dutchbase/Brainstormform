@@ -90,3 +90,15 @@ event stream; the form then only reflects the questions present at load.
 - **Notes.** Every question accepts an optional free-text note. Notes are saved
   like answers, returned in the `notes` map keyed by question id, and are the
   right place for the user to qualify an answer or say why no option fits.
+
+## Mobile question mode
+
+At viewport widths of 640 CSS pixels or less, the form shows one visible
+question at a time. Use **Previous** and **Next** to navigate, then **Review
+answers** and **Finish** to submit. A choice never advances the mobile form
+automatically. You can edit individual answers from the review.
+
+The browser remembers the current question when you reload or resize the window.
+As new questions arrive or conditional questions become visible, the counter
+updates to reflect the questions you can answer. Longer explanations open under
+**More explanation**, and inline previews open in the preview dialog.

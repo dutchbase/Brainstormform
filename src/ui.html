@@ -2,7 +2,7 @@
 <html lang="en" data-bf-base="__BF_BASE_URL__">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark">
 <title>Brainstormform</title>
 <style>
@@ -292,10 +292,17 @@
     .intro h1{font-size:24px}
     .btn{padding:11px 14px}
     .q{border-radius:14px; padding:16px 15px 14px}
-    .foot-in{display:grid; grid-template-columns:auto 1fr auto auto; grid-template-areas:"pager pager pager skip" "prev . next finish"; gap:8px; padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
-    #prev{grid-area:prev} #skipSection{grid-area:skip} .pager{grid-area:pager; justify-content:flex-start} #next{grid-area:next} #finish{grid-area:finish}
-    #prev:not(.wide) .lbl{display:none}
-    #skipSection{padding:6px 10px; font-size:13.5px; border-color:transparent; color:var(--muted)}
+    html{scroll-padding:66px 0 calc(110px + var(--keyboard-inset, 0px))}
+    .foot{bottom:var(--keyboard-inset, 0px)}
+    .foot-in{display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px; padding:10px max(12px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left))}
+    .foot-in .btn,.rv-edit{min-width:44px; min-height:44px; white-space:normal}
+    .pager{grid-column:1/-1; grid-row:1; justify-self:start; color:var(--muted); font-size:14px}
+    .pager[hidden]{display:none}
+    #next,#finish{justify-self:end}
+    .rv-edit{justify-self:start}
+    .q-more{margin:8px 0; color:var(--muted)}
+    .q-more summary{cursor:pointer; width:fit-content}
+    .rv .ra{display:block; overflow-wrap:anywhere; white-space:pre-wrap}
     .vgrid{grid-template-columns:1fr}
     textarea.note, .text-input, textarea.ta, input.num{font-size:16px}
     .mx tbody th{position:sticky; left:0; z-index:1; background:var(--panel)}
