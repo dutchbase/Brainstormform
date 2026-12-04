@@ -13,8 +13,8 @@ a real form in your browser instead: as many questions as it wants, grouped into
 sections, with file uploads, conditional follow-ups, and answers that flow back
 as JSON.
 
-It runs on your machine, in a throwaway local server, with no dependencies and
-no telemetry.
+It runs on your machine in a temporary local server, with no npm runtime
+dependencies and no telemetry.
 
 ![The Brainstormform form in action](docs/assets/demo.gif)
 
@@ -32,15 +32,18 @@ Brainstormform is what you use when the questions are the point.
 
 ## What you get
 
-- **Unlimited questions, in sections.** A progress bar and pagination keep it
-  navigable.
+- **Unlimited questions, in sections.** Desktop uses paginated sections. At
+  widths up to 640 CSS pixels, the form shows one question at a time and
+  remembers your place when you reload or resize.
 - **Every common answer type.** Single and multi choice, text, long text, number,
   rating scale, yes/no, file upload, image cards, a matrix grid and a drag-free
   ranking question.
 - **Conditional questions.** Show a question only when an earlier answer calls
   for it.
-- **A note on any answer.** When none of the options quite fit, add free-text
-  context to any question — even one you skip.
+- **A note on any answer.** Add context to any question, including ones you skip.
+- **Optional local dictation.** Speak into text fields, open notes and the
+  **Other** field. The transcript is added directly after any existing text,
+  and you can edit it in place or undo the addition.
 - **Code and design examples.** Attach a snippet or a design mockup to a
   question, a section or an answer option; open it to see it as code or as a live,
   sandboxed preview sized for desktop, tablet and phone.
@@ -57,8 +60,8 @@ Brainstormform is what you use when the questions are the point.
 - **Personalized questions.** A profile you set once from the ⚙ menu — experience
   level, language, how much detail — is stored locally and shared with every
   agent, so a senior developer and a new vibecoder get questions written for them.
-- **Local by default.** Binds to `127.0.0.1`, random port and token, removed 24 h
-  after the last change. Nothing leaves the machine.
+- **Local by default.** Each form runs on a loopback port with a random session
+  token. An HTTPS Tailscale Serve proxy can make it reachable on your own devices.
 
 ## Install
 
@@ -69,14 +72,14 @@ curl -fsSL https://raw.githubusercontent.com/dutchbase/Brainstormform/main/insta
 brainstormform setup        # wires up Claude Code, Codex and opencode for you
 ```
 
-Or without installing anything:
+To run directly from GitHub:
 
 ```bash
 npx -y github:dutchbase/Brainstormform ask questions.json --open
 ```
 
-Or from a checkout: `git clone … && cd Brainstormform && npm link`. Full details,
-including each agent's manual config, are in [docs/install.md](docs/install.md).
+From a checkout, run `npm link` in the repository. See the
+[installation guide](docs/install.md) for all options and manual agent configuration.
 
 ## Quickstart
 
@@ -107,6 +110,23 @@ The agent can loop `progress` and `add` as many times as it wants. New questions
 drop into the open form without disturbing what you have already answered. Read
 more in [docs/live-sessions.md](docs/live-sessions.md).
 
+## Dictation and phone access
+
+Typing works with the standard install. Dictation is optional and uses FFmpeg
+and whisper.cpp with the multilingual base model on the form host. After
+[setting up local dictation](docs/install.md#optional-local-dictation), run:
+
+```bash
+brainstormform speech status
+```
+
+On a phone, open the form through an HTTPS Tailscale Serve proxy and allow
+microphone access when you first choose **Dictate**. The browser sends the
+recording to the form host, where FFmpeg and Whisper process it in memory. The
+result goes directly into the original field and saves through the normal
+autosave. See [mobile navigation and dictation](docs/live-sessions.md#mobile-question-mode)
+for details.
+
 ## Works with your agent
 
 Any agent that can run a shell command can use the CLI. For MCP clients there is
@@ -121,8 +141,8 @@ brainstormform setup --target codex  # just one
 It installs the skill, writes the MCP entry (backing up any config first), and
 runs a health check. Manual snippets for every client live in
 [docs/mcp.md](docs/mcp.md). The MCP server exposes `ask_questions`,
-`read_answers`, `add_questions` and `wait_for_answers`, and pushes a notification
-when you answer.
+`read_answers`, `add_questions` and `wait_for_answers`. Agents can also check
+dictation status and manage installation offers through `speech_settings`.
 
 ### Tell your agent when to use it
 
@@ -148,9 +168,11 @@ The full format is in [docs/schema.md](docs/schema.md).
 
 ## Privacy & trust
 
-- **No telemetry and no network calls.** Nothing leaves the machine.
-- The server binds `127.0.0.1` only, on a random port, behind a random token.
-- Foreign `Host` headers are rejected; upload sizes are capped.
+- **No telemetry or cloud transcription.** Dictation audio goes to the form
+  host and stays in memory during processing. Browser text entered into an
+  answer is saved through the usual autosave.
+- The server binds to loopback on a random port and protects each session with a
+  random token. It checks request hosts and caps upload sizes.
 - Sessions live in `$XDG_RUNTIME_DIR`. When the agent reads the answers the form
   server stops, but the files stay for 24 h so a late or repeated read still
   works; then they are removed. `stop <id>` deletes a session at once.
@@ -166,14 +188,10 @@ The full format is in [docs/schema.md](docs/schema.md).
 - [MCP setup](docs/mcp.md)
 - [Live sessions](docs/live-sessions.md)
 
-## Roadmap
+## Releases
 
-Live sessions, conditional questions, visual questions, the review screen and
-one-command `setup` have landed. Next up: ranking and matrix questions, a
-searchable archive, and a standalone binary so it runs without Node. See
-[CHANGELOG.md](CHANGELOG.md).
-
-Out of scope: hosted or multi-user use. Local-first is the security model.
+See [CHANGELOG.md](CHANGELOG.md) for shipped features and upcoming changes.
+Brainstormform is designed for local, single-user sessions.
 
 ## Contributing
 
