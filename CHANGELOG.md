@@ -10,6 +10,8 @@ All notable changes to Brainstormform are documented here. The format is based o
 
 - One question at a time on screens up to 640 CSS pixels, with per-question
   navigation and editing from the answer review.
+- Local dictation for text fields and notes with an editable draft, explicit
+  confirmation and undo. FFmpeg and whisper.cpp process audio on the form host.
 
 - Markdown pipe tables in form content and Markdown previews, with column
   alignment and keyboard-scrollable overflow. Fenced code displays literal source.

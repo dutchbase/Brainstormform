@@ -105,6 +105,17 @@ try {
   await send('Page.reload');
   await wait('performance.timeOrigin !== ' + timeOrigin);
   await step('upload');
+  const reloadOrigin = await evaluate('performance.timeOrigin');
+  const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+    const key = 'brainstormform:' + location.pathname.split('/').pop();
+    const saved = JSON.parse(localStorage.getItem(key));
+    delete saved.anchor;
+    localStorage.setItem(key, JSON.stringify(saved));
+  })()` });
+  await send('Page.reload');
+  await wait('performance.timeOrigin !== ' + reloadOrigin);
+  await step('upload');
+  await send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
 
   await evaluate(`(() => {
     const input = document.querySelector('[data-file]');
@@ -119,7 +130,9 @@ try {
   assert.equal(await evaluate("document.querySelectorAll('.pv-inline').length"), 0);
   await click('[data-preview]');
   await wait("!document.querySelector('#previewPanel').hidden");
-  await click('#pvClose');
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await wait("document.querySelector('#previewPanel').hidden");
   const added = await fetch(server.url + '/api/append', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

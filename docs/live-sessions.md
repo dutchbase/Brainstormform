@@ -102,3 +102,22 @@ The browser remembers the current question when you reload or resize the window.
 As new questions arrive or conditional questions become visible, the counter
 updates to reflect the questions you can answer. Longer explanations open under
 **More explanation**, and inline previews open in the preview dialog.
+
+## Local dictation
+
+When the local FFmpeg and Whisper check succeeds, **Dictate** appears next to
+text fields, open notes and the visible **Other** field. From a phone, use the
+HTTPS Tailscale Serve link. The browser asks for microphone permission when you
+first start recording. If permission is blocked, allow the microphone for this
+site in the browser settings and try again.
+
+The browser sends the recording to the machine serving the form. It decodes and
+transcribes the audio in memory, then returns an editable draft. Recordings are
+limited to two minutes and 8 MiB. The draft stays in the browser until you insert
+it, add it to your current text, or explicitly replace that text. You can undo
+the change until you edit that field again. Confirming and undoing both use the
+usual draft autosave.
+
+Cancel to discard the recording or draft. If the local check fails, you can
+recheck in form settings or keep typing. See [installation](install.md) for
+configuration and recovery.

@@ -906,11 +906,13 @@ async function uploadFile(qid, file) {
     });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const info = await res.json();
+    const before = mobile.matches ? visibleKey() : null;
     if (file.type && file.type.startsWith('image/')) state.previews[info.path] = URL.createObjectURL(file);
     if (!Array.isArray(state.answers[qid])) state.answers[qid] = [];
     state.answers[qid].push(info);
     scheduleSave(true);
     refreshQuestion(qid);
+    if (before !== null && visibleKey() !== before) syncVisibility();
   } catch {
     toast(tr('err.uploadFailed', { name: file.name }));
   }
@@ -952,8 +954,11 @@ function onChoiceChange(before) {
 }
 
 function syncVisibility() {
-  if (!mobile.matches || !qEl(state.anchor) || !isVisibleQ(state.byId[state.anchor])) render(false);
-  else updateFooter();
+  if (!mobile.matches) render(false);
+  else if (!qEl(state.anchor) || !isVisibleQ(state.byId[state.anchor])) {
+    render(false);
+    focusMobileHeading();
+  } else updateFooter();
 }
 
 function maybeAdvance() {
@@ -978,6 +983,7 @@ mainEl.addEventListener('change', (e) => {
     delete state.skipped[id];
     showError(id, null);
     scheduleSave(true);
+    if (mobile.matches && visibleKey() !== before) syncVisibility();
     return;
   }
   applyAnswerFromChange(host, t);
@@ -1045,11 +1051,14 @@ mainEl.addEventListener('click', (e) => {
   }
   const rm = t.closest('[data-remove]');
   if (rm) {
+    const before = mobile.matches ? visibleKey() : null;
     const id = rm.dataset.remove;
     const list = state.answers[id] || [];
     list.splice(Number(rm.dataset.index), 1);
     state.answers[id] = list;
-    scheduleSave(true); refreshQuestion(id); return;
+    scheduleSave(true); refreshQuestion(id);
+    if (before !== null && visibleKey() !== before) syncVisibility();
+    return;
   }
   const delegate = t.closest('[data-delegate]');
   if (delegate) {
@@ -1098,6 +1107,7 @@ mainEl.addEventListener('click', (e) => {
   }
   const rankBtn = t.closest('[data-rank]');
   if (rankBtn) {
+    const before = mobile.matches ? visibleKey() : null;
     const id = rankBtn.dataset.rank;
     const q = state.byId[id];
     const order = (Array.isArray(state.answers[id]) && state.answers[id].length ? state.answers[id] : q.options.map((o) => o.value)).slice();
@@ -1108,6 +1118,7 @@ mainEl.addEventListener('click', (e) => {
     state.answers[id] = order;
     delete state.skipped[id];
     scheduleSave(true); refreshQuestion(id);
+    if (before !== null && visibleKey() !== before) syncVisibility();
     return;
   }
   const seg = t.closest('[data-seg]');
@@ -1396,9 +1407,9 @@ function activeChoiceQuestion() {
 document.addEventListener('keydown', (e) => {
   if (state.submitted || e.target.closest('.speech-field, .speech-dialog, .speech-settings')) return;
   const tag = (e.target.tagName || '').toLowerCase();
-  if ((mobile.matches && tag === 'button') || tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.closest('.md-table')) return;
+  if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.closest('.md-table')) return;
   if (e.key === 'Escape') { $('#help').hidden = true; closeSettings(); closePreview(); return; }
-  if (!$('#previewPanel').hidden) return;
+  if (!$('#previewPanel').hidden || (mobile.matches && e.target.closest('button, a, summary'))) return;
   if (e.key === '?') { e.preventDefault(); toggleHelp(); return; }
   if (/^[1-9]$/.test(e.key)) {
     const q = activeChoiceQuestion();
