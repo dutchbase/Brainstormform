@@ -66,3 +66,23 @@
 - [ ] **Privacy en herstel.** Test een opname vanaf de telefoon via de gecontroleerde HTTPS-Tailscale-link. Verifieer dat de browser de audio alleen naar de formulierhost stuurt, dat er geen audio of onbevestigd concept in sessiebestanden staat en dat annuleren tijdens upload of verwerking het antwoord intact laat. Test dezelfde sessie via onbeveiligd HTTP op een testnetwerk voor de verwachte typmodus zonder microfoon.
 
 **Gecontroleerd voor dit plan** De huidige suite slaagt met 113 tests. FFmpeg op deze machine heeft lokaal gegenereerde WebM/Opus- en MP4/AAC-audio naar 16 kHz PCM omgezet. De Whisper-snelheid en echte mobiele browsers blijven acceptatietests voor uitvoering. Het plan staat in dit antwoord omdat Plan Mode schrijfacties beperkt. Het beoogde bestand bij uitvoering is `docs/superpowers/plans/2026-12-04-mobiele-vraagmodus-en-spraakinvoer.md`.
+
+## Uitgevoerde acceptatieproeven
+
+- Chromium op 320 en 390 px en op desktop. Navigatie, validatie, herladen met en
+  zonder opgeslagen vraag-ID, breder en smaller venster, live toevoegingen,
+  notitie, upload, matrix, dialoog met Escape en verminderde beweging liepen door.
+- Na toestemming is het vastgezette model lokaal geïnstalleerd en de checksum
+  gecontroleerd. De ondertekende Arch-pakketten draaiden in de gebruikersmap,
+  omdat installatie met Pacman een beheerderswachtwoord vroeg.
+- Via HTTPS en Tailscale Serve maakte Chromium met gesimuleerde microfooninvoer
+  van tien seconden Nederlands in 2,2 s een concept. Engels in MP4/AAC kwam
+  terug in 1,7 s en twee minuten Nederlands in WebM/Opus in 11,7 s. Stilte gaf
+  `no_speech`. De browser stuurde de opname naar de formulierhost. De opname
+  en het onbevestigde concept verschenen niet in sessiebestanden. HTTP bood
+  tekstinvoer en autosave zonder microfoon. Voor de audio gebruikten we een
+  fragment uit de opname van [Vlinderdas door Isabelle90 met de stem van Suzanne](https://commons.wikimedia.org/wiki/File:Recording_(6).ogg)
+  en het [Engelse Whisper-voorbeeld](https://github.com/ggml-org/whisper.cpp/blob/master/samples/jfk.wav).
+- Openstaande apparaatproeven zijn echte iOS Safari en Android Chrome met
+  toetsenbord en microfoon, inclusief de AAC-duurlimiet op iOS, en installatie
+  via Homebrew op macOS.
