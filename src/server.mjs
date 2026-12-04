@@ -12,10 +12,12 @@ import { evaluateShowIf } from './render.mjs';
 import { previewDoc, PREVIEW_CSP } from './preview.mjs';
 import { resolveLocale } from './i18n.mjs';
 import { parseArgs } from './args.mjs';
+import { MAX_AUDIO_BYTES, probeSpeech, speechMimeType, transcribeAudio } from './speech.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UI_PATH = path.join(__dirname, 'ui.html');
 const UI_JS_PATH = path.join(__dirname, 'ui.js');
+const SPEECH_UI_PATH = path.join(__dirname, 'speech-ui.js');
 const RENDER_PATH = path.join(__dirname, 'render.mjs');
 const I18N_PATH = path.join(__dirname, 'i18n.mjs');
 const HOST_RE = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
@@ -47,30 +49,64 @@ function sendJson(res, code, body) {
   res.end(data);
 }
 
-function readBody(req, limit) {
+function readBody(req, limit, signal) {
+  signal?.throwIfAborted();
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
-    let tooBig = false;
+    const cleanup = () => {
+      req.removeListener('data', onData);
+      req.removeListener('end', onEnd);
+      signal?.removeEventListener('abort', onAbort);
+    };
+    const fail = (error) => {
+      cleanup();
+      req.resume();
+      reject(error);
+    };
+    const onAbort = () => fail(signal.reason);
     const onData = (chunk) => {
-      if (tooBig) return;
       size += chunk.length;
       if (size > limit) {
-        tooBig = true;
-        req.removeListener('data', onData);
-        req.resume();
-        reject(new Error('payload-too-large'));
+        fail(new Error('payload-too-large'));
         return;
       }
       chunks.push(chunk);
     };
+    const onEnd = () => {
+      cleanup();
+      resolve(Buffer.concat(chunks));
+    };
     req.on('data', onData);
-    req.on('end', () => resolve(Buffer.concat(chunks)));
-    req.on('error', (err) => {
-      if (!tooBig) reject(err);
-    });
+    req.once('end', onEnd);
+    req.once('error', fail);
+    signal?.addEventListener('abort', onAbort, { once: true });
   });
 }
+
+function speechOriginAllowed(req, origin) {
+  const site = req.headers['sec-fetch-site'];
+  if (site && site !== 'same-origin' && site !== 'none') return false;
+  const supplied = req.headers.origin;
+  if (!supplied || supplied === origin) return true;
+  // The tailnet proxy checks the exact public origin before rewriting Host.
+  const forwarded = req.headers['x-forwarded-host'];
+  return site === 'same-origin' && req.headers['x-forwarded-proto'] === 'https'
+    && /^[a-z0-9.-]+\.ts\.net(?::\d+)?$/i.test(forwarded || '')
+    && supplied === `https://${forwarded}`;
+}
+
+const SPEECH_STATUS = {
+  session_closed: 409,
+  audio_too_large: 413,
+  unsupported_media: 415,
+  invalid_audio: 422,
+  audio_too_long: 422,
+  no_speech: 422,
+  unavailable: 503,
+  timeout: 504,
+  transcription_failed: 500,
+};
 
 const IMAGE_EXT = new Set(Object.keys(MIME));
 const PREVIEW_EXT = new Set(['.html', '.htm', '.svg', '.md', '.markdown', '.css', '.js', '.mjs', '.ts', '.tsx', '.jsx', '.vue', '.svelte', '.txt', '.json']);
@@ -171,6 +207,10 @@ export async function startServer({
   await fsp.mkdir(uploadsDir, { recursive: true });
   const uiHtml = await fsp.readFile(UI_PATH, 'utf8');
   const uiJs = await fsp.readFile(UI_JS_PATH, 'utf8');
+  const speechUi = await fsp.readFile(SPEECH_UI_PATH, 'utf8').catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
+    return null;
+  });
   const renderSrc = await fsp.readFile(RENDER_PATH, 'utf8');
   const i18nSrc = await fsp.readFile(I18N_PATH, 'utf8');
 
@@ -183,6 +223,9 @@ export async function startServer({
   let spec = initialSpec;
   let built = buildAssets(spec, token);
   const sse = new Set();
+  const speechRequests = new Map();
+  let transcriptionActive = false;
+  let closing = false;
   const sessionId = path.basename(dir);
   let url = '';
 
@@ -198,6 +241,67 @@ export async function startServer({
       } catch {
         /* dropped */
       }
+    }
+  }
+
+  function abortSpeech() {
+    for (const controller of speechRequests.keys()) controller.abort(new Error('session_closed'));
+  }
+
+  async function handleSpeech(req, res, operation) {
+    if (closing || (operation !== 'status' && (status !== 'open' || deliveredAt))) {
+      sendJson(res, 409, { error: 'session_closed' });
+      return;
+    }
+
+    const transcribing = operation === 'transcribe';
+    const mimeType = speechMimeType(req.headers['content-type']);
+    if (transcribing && !mimeType) {
+      sendJson(res, 415, { error: 'unsupported_media' });
+      return;
+    }
+    if (transcribing && Number(req.headers['content-length']) > MAX_AUDIO_BYTES) {
+      sendJson(res, 413, { error: 'audio_too_large' });
+      return;
+    }
+    if (transcribing && transcriptionActive) {
+      sendJson(res, 409, { error: 'busy' });
+      return;
+    }
+    if (transcribing) transcriptionActive = true;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let done;
+    speechRequests.set(controller, new Promise((resolve) => { done = resolve; }));
+    const disconnect = () => controller.abort(new Error('disconnected'));
+    res.once('close', disconnect);
+    const timer = transcribing && setTimeout(() => controller.abort(new Error('timeout')), 90_000);
+    try {
+      if (transcribing) {
+        const bytes = await readBody(req, MAX_AUDIO_BYTES, signal);
+        const text = await transcribeAudio(bytes, { mimeType, signal });
+        signal.throwIfAborted();
+        if (!res.destroyed) sendJson(res, 200, { text });
+      } else {
+        const speech = await probeSpeech({ signal });
+        signal.throwIfAborted();
+        if (!res.destroyed) sendJson(res, 200, { speech });
+      }
+    } catch (error) {
+      if (!res.destroyed) {
+        let code = error.message;
+        if (error.name === 'TimeoutError') code = 'timeout';
+        if (['converter_missing', 'model_missing', 'runtime_missing'].includes(code)) code = 'unavailable';
+        if (code === 'payload-too-large') code = 'audio_too_large';
+        if (!Object.hasOwn(SPEECH_STATUS, code)) code = 'transcription_failed';
+        sendJson(res, SPEECH_STATUS[code], { error: code });
+      }
+    } finally {
+      clearTimeout(timer);
+      res.removeListener('close', disconnect);
+      if (transcribing) transcriptionActive = false;
+      speechRequests.delete(controller);
+      done();
     }
   }
 
@@ -263,7 +367,7 @@ export async function startServer({
     if (onActivity) onActivity();
     const host = req.headers.host || '';
     if (!HOST_RE.test(host)) {
-      res.writeHead(403, { 'content-type': 'text/plain' });
+      res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' });
       res.end('forbidden host');
       return;
     }
@@ -271,7 +375,7 @@ export async function startServer({
     const parsed = new URL(req.url, `http://${host}`);
     const segments = parsed.pathname.split('/').filter(Boolean);
     if (segments[0] !== 's' || segments[1] !== token) {
-      res.writeHead(404, { 'content-type': 'text/plain' });
+      res.writeHead(404, { 'content-type': 'text/plain', 'cache-control': 'no-store' });
       res.end('not found');
       return;
     }
@@ -316,6 +420,15 @@ export async function startServer({
       return;
     }
 
+    if (rest[0] === 'app' && rest[1] === 'speech-ui.js' && req.method === 'GET' && speechUi) {
+      res.writeHead(200, {
+        'content-type': 'text/javascript; charset=utf-8',
+        'cache-control': 'no-store',
+      });
+      res.end(speechUi);
+      return;
+    }
+
     if (rest[0] !== 'api') {
       res.writeHead(404, { 'content-type': 'text/plain' });
       res.end('not found');
@@ -323,6 +436,19 @@ export async function startServer({
     }
 
     const action = rest[1];
+
+    if (action === 'speech') {
+      if (!speechOriginAllowed(req, new URL(`http://${host}`).origin)) {
+        sendJson(res, 403, { error: 'forbidden_origin' });
+      } else if (req.method === 'GET' && rest.length === 2) {
+        await handleSpeech(req, res, 'status');
+      } else if (req.method === 'POST' && rest.length === 3 && rest[2] === 'transcribe') {
+        await handleSpeech(req, res, rest[2]);
+      } else {
+        sendJson(res, 404, { error: 'not_found' });
+      }
+      return;
+    }
 
     if (action === 'questions' && req.method === 'GET') {
       const profile = await readProfile().catch(() => null);
@@ -596,6 +722,7 @@ export async function startServer({
       }
       await writeJsonAtomic(answersPath, record);
       status = 'submitted';
+      abortSpeech();
       sendJson(res, 200, { ok: true });
       try {
         await runThenRules(rawAnswers(record.answers));
@@ -611,6 +738,7 @@ export async function startServer({
 
     if (action === 'delivered' && req.method === 'POST') {
       deliveredAt = new Date().toISOString();
+      abortSpeech();
       await syncMeta({ deliveredAt });
       broadcast('delivered', { deliveredAt });
       sendJson(res, 200, { ok: true });
@@ -620,7 +748,9 @@ export async function startServer({
 
     if (action === 'shutdown' && req.method === 'POST') {
       sendJson(res, 200, { ok: true });
-      setTimeout(() => server.close(), 50);
+      closing = true;
+      abortSpeech();
+      setTimeout(close, 50);
       return;
     }
 
@@ -647,6 +777,9 @@ export async function startServer({
   url = `http://127.0.0.1:${port}/s/${token}`;
 
   async function close() {
+    closing = true;
+    abortSpeech();
+    broadcast('closed', { status });
     for (const res of sse) {
       try {
         res.end();
@@ -655,12 +788,13 @@ export async function startServer({
       }
     }
     sse.clear();
+    const closed = new Promise((resolve) => server.close(resolve));
     try {
       server.closeAllConnections?.();
     } catch {
       /* older node */
     }
-    await new Promise((resolve) => server.close(resolve));
+    await Promise.all([closed, ...speechRequests.values()]);
   }
 
   return {
