@@ -344,12 +344,15 @@ function render(scroll) {
   const page = state.pages[state.page];
   const vis = mobile.matches ? (current ? [current] : []) : visibleOnPage(state.page);
   if (!mobile.matches && !page?.questions.some((q) => q.id === state.anchor)) state.anchor = vis[0]?.id || null;
+  const categoryDetails = !mobile.matches || page?.cat.questions.find(isVisibleQ) === current;
   const head = page && (mobile.matches ? current : page.first)
     ? '<div class="page-head" style="animation:rise .3s cubic-bezier(.2,.7,.2,1) both">' +
       // A flat question list gets one category named like the form: do not repeat the title.
-      (page.cat.title && (mobile.matches || page.cat.title !== state.spec.title) ? '<h2>' + renderInlineMarkdown(page.cat.title) + '</h2>' : '') +
-      (page.cat.intro ? '<div class="md">' + renderMarkdown(page.cat.intro) + '</div>' : '') +
-      (page.cat.preview && page.cat.preview.alwaysOpen ? previewInline(page.cat.preview, 'cat:' + page.cat.id) : previewButton(page.cat.preview, 'cat:' + page.cat.id)) +
+      (page.cat.title && page.cat.title !== state.spec.title ? '<h2>' + renderInlineMarkdown(page.cat.title) + '</h2>' : '') +
+      (categoryDetails && page.cat.intro ? '<div class="md">' + renderMarkdown(page.cat.intro) + '</div>' : '') +
+      (categoryDetails ? (page.cat.preview?.alwaysOpen
+        ? previewInline(page.cat.preview, 'cat:' + page.cat.id)
+        : previewButton(page.cat.preview, 'cat:' + page.cat.id)) : '') +
       '</div>'
     : '';
   mainEl.innerHTML = head + '<div class="page anim" id="pageHost" data-dir="' + state.dir + '">' + vis.map(questionHtml).join('') + '</div>';
