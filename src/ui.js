@@ -11,6 +11,8 @@ const STORE = 'brainstormform:' + token;
 const THEME_KEY = 'brainstormform:theme';
 const $ = (sel, root = document) => root.querySelector(sel);
 const mainEl = $('#main');
+const { setupSpeech } = await import(base + '/app/speech-ui.js');
+const speech = setupSpeech({ base, root: mainEl, tr });
 const mobile = matchMedia('(max-width: 640px)');
 const motion = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
 
@@ -492,6 +494,7 @@ function focusInvalidQuestion(q, msg) {
 }
 
 function goToQuestion(id) {
+  if (speech.guard(() => goToQuestion(id))) return;
   for (let i = 0; i < state.pages.length; i++) {
     if (state.pages[i].questions.some((q) => q.id === id)) {
       state.page = i; state.anchor = id; state.dir = 'fwd'; render(!mobile.matches);
@@ -510,7 +513,7 @@ function goToQuestion(id) {
 }
 
 function next() {
-  if (state.submitted || state.review) return;
+  if (state.submitted || state.review || speech.guard(next)) return;
   if (mobile.matches) {
     const visible = visibleQuestions();
     const index = visible.findIndex((q) => q.id === state.anchor);
@@ -531,7 +534,7 @@ function next() {
   state.page = idx; state.dir = 'fwd'; scheduleSave(true); render();
 }
 function prev() {
-  if (state.submitted || state.review) return;
+  if (state.submitted || state.review || speech.guard(prev)) return;
   if (mobile.matches) {
     const visible = visibleQuestions();
     const index = visible.findIndex((q) => q.id === state.anchor);
@@ -604,6 +607,7 @@ function notesForSubmit() {
 }
 
 function finish() {
+  if (speech.guard(finish)) return;
   const bad = validateAll();
   if (bad.length) { goToQuestion(bad[0].id); toast(tr('err.completeRequired')); return; }
   state.review = true;
@@ -768,6 +772,7 @@ let pickupTimer = null;
 // Done screen. "Saved" is true at once; "your agent has the answers" only turns
 // true when an agent actually reads them (the server sends `delivered`).
 function showDone(payload) {
+  speech.close();
   $('#foot').hidden = true;
   const answered = payload ? Object.keys(payload.answers).length : 0;
   mainEl.innerHTML = '<div class="done"><div class="tick">✓</div><h2>' + trh('done.title') + '</h2>' +
@@ -952,13 +957,14 @@ function syncVisibility() {
 }
 
 function maybeAdvance() {
-  if (mobile.matches || !state.spec.settings.autoAdvance) return;
+  if (mobile.matches || !state.spec.settings.autoAdvance || speech.busy) return;
   clearTimeout(state.advanceTimer);
-  state.advanceTimer = setTimeout(() => { if (!state.review && !state.submitted) next(); }, 350);
+  state.advanceTimer = setTimeout(() => { if (!state.review && !state.submitted && !speech.busy) next(); }, 350);
 }
 
 mainEl.addEventListener('change', (e) => {
   const t = e.target;
+  if (t.closest('.speech-field')) return;
   if (t.matches('input[type=file]')) { handleFiles(t.dataset.file, t.files); t.value = ''; return; }
   if (t.dataset && (t.dataset.noteField !== undefined || t.dataset.other !== undefined)) return;
   const host = t.closest('[data-qid]');
@@ -980,6 +986,7 @@ mainEl.addEventListener('change', (e) => {
 
 mainEl.addEventListener('input', (e) => {
   const t = e.target;
+  if (t.closest('.speech-field')) return;
   const before = mobile.matches ? visibleKey() : null;
   if (t.dataset && t.dataset.range !== undefined) {
     const id = t.dataset.range;
@@ -1123,11 +1130,8 @@ mainEl.addEventListener('dragover', (e) => { const z = e.target.closest('[data-d
 mainEl.addEventListener('dragleave', (e) => { const z = e.target.closest('[data-drop]'); if (z) z.classList.remove('over'); });
 mainEl.addEventListener('drop', (e) => { const z = e.target.closest('[data-drop]'); if (!z) return; e.preventDefault(); z.classList.remove('over'); handleFiles(z.dataset.drop, e.dataTransfer.files); });
 
-$('#pager').addEventListener('click', (e) => {
-  const dot = e.target.closest('[data-page]');
-  if (!dot) return;
-  const target = Number(dot.dataset.page);
-  if (target === state.page) return;
+function navigatePage(target) {
+  if (target === state.page || speech.guard(() => navigatePage(target))) return;
   if (target > state.page) {
     const bad = validateAll().filter((q) => state.pages[state.page].questions.includes(q));
     if (bad.length) { toast(tr('err.completeRequired')); return; }
@@ -1135,14 +1139,18 @@ $('#pager').addEventListener('click', (e) => {
   state.dir = target > state.page ? 'fwd' : 'back';
   state.page = target;
   scheduleSave(true); render();
+}
+$('#pager').addEventListener('click', (e) => {
+  const dot = e.target.closest('[data-page]');
+  if (dot) navigatePage(Number(dot.dataset.page));
 });
 
 $('#prev').addEventListener('click', () => { if (state.review) { editAnswers(); return; } prev(); });
 $('#next').addEventListener('click', next);
 $('#finish').addEventListener('click', () => { if (state.review) { submit(); return; } finish(); });
 $('#theme').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
-$('#skipSection').addEventListener('click', () => {
-  if (state.review || state.submitted) return;
+function skipSection() {
+  if (state.review || state.submitted || speech.guard(skipSection)) return;
   for (const q of visibleOnPage(state.page)) {
     if (q.required) continue;
     state.skipped[q.id] = true;
@@ -1152,7 +1160,8 @@ $('#skipSection').addEventListener('click', () => {
   const idx = nextPage();
   if (idx < 0) { render(); return; }
   state.page = idx; state.dir = 'fwd'; render();
-});
+}
+$('#skipSection').addEventListener('click', skipSection);
 $('#helpClose').addEventListener('click', () => { $('#help').hidden = true; });
 function toggleHelp() { $('#help').hidden = !$('#help').hidden; }
 
@@ -1167,6 +1176,7 @@ async function openSettings() {
     $('#pExamples').checked = p.examples === true;
   } catch { /* open blank */ }
   $('#settingsPanel').hidden = false;
+  void speech.check();
 }
 function closeSettings() { $('#settingsPanel').hidden = true; }
 
@@ -1384,7 +1394,7 @@ function activeChoiceQuestion() {
 }
 
 document.addEventListener('keydown', (e) => {
-  if (state.submitted) return;
+  if (state.submitted || e.target.closest('.speech-field, .speech-dialog, .speech-settings')) return;
   const tag = (e.target.tagName || '').toLowerCase();
   if ((mobile.matches && tag === 'button') || tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.closest('.md-table')) return;
   if (e.key === 'Escape') { $('#help').hidden = true; closeSettings(); closePreview(); return; }
@@ -1452,6 +1462,7 @@ let newCount = 0;
 let es = null;
 function openStream() {
   try { es = new EventSource(base + '/api/events'); } catch { return; }
+  es.addEventListener('closed', () => { speech.close(); es.close(); });
   es.addEventListener('delivered', () => {
     onDelivered();
     // The server stops right after delivery; do not keep reconnecting.
@@ -1558,6 +1569,7 @@ async function boot() {
     return;
   }
   render();
+  if (speech.supported) void speech.check();
   if (!noStream) openStream();
 }
 

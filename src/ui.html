@@ -226,6 +226,20 @@
   .settings-check{display:flex !important; align-items:center; gap:8px}
   .settings-actions{display:flex; justify-content:flex-end; gap:8px; margin-top:6px}
   .settings-note{color:var(--muted); font-size:12.5px; margin:0}
+  .speech-field,.speech-settings,.speech-dialog{display:flex; flex-wrap:wrap; align-items:center; gap:8px}
+  .speech-field{margin-block:6px; min-width:0}
+  .speech-field .btn,.speech-settings .btn,.speech-dialog .btn{min-height:44px; white-space:normal}
+  .speech-settings{padding-block:10px; border-block:1px solid var(--border)}
+  .speech-settings h3,.speech-settings p,.speech-warning{width:100%; margin:0}
+  .speech-recording{width:9px; height:9px; border-radius:50%; background:#d4343c}
+  .speech-meter{width:54px}
+  .speech-message:empty{display:none}
+  .speech-timer{font-variant-numeric:tabular-nums}
+  .speech-draft{width:100%; display:grid; gap:5px}
+  .speech-dialog{max-width:min(420px, 90vw); padding:20px; color:var(--text); background:var(--panel); border:1px solid var(--border); border-radius:var(--radius)}
+  .speech-dialog:not([open]){display:none}
+  .speech-dialog::backdrop{background:#0007}
+  .speech-dialog h2{width:100%; margin:0 0 6px; font-size:17px}
   .pv-open{display:inline-flex; align-items:center; gap:6px; margin-top:10px; font:inherit; font-size:13px; font-weight:540; cursor:pointer; padding:7px 12px; border:1px solid var(--border-strong); background:var(--panel-2); color:var(--text); border-radius:9px; transition:border-color .15s, background .15s}
   .pv-open:hover{border-color:var(--accent); color:var(--accent)}
   .pv-open.opt-pv{margin:6px 0 0; padding:4px 9px; font-size:12px}
@@ -388,6 +402,12 @@
     </label>
     <label class="settings-check"><input id="pExamples" type="checkbox"> <span data-i18n="settings.examples">Include examples</span></label>
     <label><span data-i18n="settings.notes">Notes</span><textarea id="pNotes" class="ta" rows="2" data-i18n-ph="settings.notesPh" placeholder="e.g. explain acronyms"></textarea></label>
+    <section class="speech-settings" aria-labelledby="speechSettingsTitle">
+      <h3 id="speechSettingsTitle" data-i18n="speech.title">Voice input</h3>
+      <p class="settings-note" id="speechStatus" role="status" data-i18n="speech.notChecked">Availability has yet to be checked.</p>
+      <button id="speechRetry" class="btn ghost" type="button" data-i18n="speech.retry">Check again</button>
+      <button id="speechReset" class="btn ghost" type="button" data-i18n="speech.reset" hidden>Allow installation offers again</button>
+    </section>
     <div class="settings-actions">
       <button id="settingsClear" class="btn ghost" type="button" data-i18n="settings.clear">Clear</button>
       <button id="settingsClose" class="btn ghost" type="button" data-i18n="common.close">Close</button>

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Speech UI regression test</title>
+<main><div data-qid="old"><textarea data-field="old"></textarea></div></main>
+<p id="speechStatus"></p><button id="speechRetry"></button><button id="speechReset"></button>
+<output>Running</output>
+<script type="module">
+const output = document.querySelector('output');
+try {
+  const { setupSpeech } = await import('../../src/speech-ui.js');
+  const main = document.querySelector('main');
+  const pending = [];
+  let saved = 0;
+  let stopped = 0;
+  window.AudioContext = undefined;
+  Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+    value: async () => ({ getTracks: () => [{ stop() { stopped++; } }] }),
+  });
+  window.MediaRecorder = class extends EventTarget {
+    static isTypeSupported(type) { return type.startsWith('audio/webm'); }
+    start() { this.state = 'recording'; }
+    stop() {
+      this.state = 'inactive';
+      this.dispatchEvent(Object.assign(new Event('dataavailable'), { data: new Blob(['sample']) }));
+      this.dispatchEvent(new Event('stop'));
+    }
+  };
+  window.fetch = async (url, options) => {
+    if (url.endsWith('/transcribe')) {
+      // Deliberately ignore abort so the cancelled request can still return.
+      return new Promise(resolve => pending.push({
+        signal: options.signal,
+        resolve: text => resolve(Response.json({ text })),
+      }));
+    }
+    return Response.json({ speech: { available: true } });
+  };
+  main.addEventListener('input', event => { if (event.target.matches('[data-field]')) saved++; });
+  const button = key => Array.from(main.querySelectorAll('button')).find(b => b.textContent === key);
+  const click = key => {
+    const control = button(key);
+    if (!control) throw new Error('Missing button ' + key);
+    control.click();
+  };
+  const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+  const until = async predicate => {
+    for (let i = 0; i < 50 && !predicate(); i++) await new Promise(resolve => setTimeout(resolve, 10));
+  };
+  const assert = (condition, message) => { if (!condition) throw new Error(message); };
+  const controller = setupSpeech({ base: '/s/test', root: main, tr: key => key });
+  await controller.check();
+  click('speech.record');
+  await tick();
+  let navigated = false;
+  assert(controller.guard(() => { navigated = true; }), 'Recording did not guard navigation');
+  const dialog = document.querySelector('dialog');
+  assert(dialog.open && !navigated, 'Navigation proceeded during recording');
+  [...dialog.querySelectorAll('button')].find(button => button.textContent === 'speech.stopAndProcess').click();
+  await tick();
+  assert(!dialog.open && !navigated, 'Stopping should leave the user at the original field');
+  assert(pending.length === 1, 'Expected one request');
+  click('speech.cancel');
+  const old = main.querySelector('textarea');
+  main.innerHTML = '<div data-qid="new"><textarea data-field="new"></textarea></div>';
+  const field = main.querySelector('textarea');
+  pending[0].resolve('Stale transcript');
+  await tick();
+  assert(pending[0].signal.aborted && old.value === '' && field.value === '' && saved === 0, 'Late transcript changed an answer');
+  assert(!main.querySelector('.speech-draft'), 'Late transcript created a draft');
+
+  click('speech.record');
+  await tick();
+  click('speech.stop');
+  await tick();
+  field.focus();
+  field.value = 'Newest typing';
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+  pending[1].resolve('<b>transcript</b>');
+  await until(() => button('speech.append'));
+  assert(document.activeElement === field, 'Transcript interrupted typing');
+  assert(main.querySelector('.speech-draft textarea').value === '<b>transcript</b>', 'Transcript was interpreted as markup');
+  click('speech.append');
+  assert(field.value === 'Newest typing\n<b>transcript</b>' && saved === 2, 'Append lost text or skipped autosave');
+  click('speech.undo');
+  assert(field.value === 'Newest typing' && saved === 3 && stopped === 2, 'Undo or track cleanup failed');
+  const note = document.createElement('textarea');
+  note.dataset.noteField = 'new';
+  note.hidden = true;
+  field.closest('[data-qid]').append(note);
+  await tick();
+  assert(main.querySelectorAll('.speech-field').length === 1, 'Hidden note has a microphone');
+  note.hidden = false;
+  await tick();
+  note.nextElementSibling.querySelector('button').click();
+  await tick();
+  assert(main.textContent.includes('speech.recording'), 'Opened note cannot record');
+  note.hidden = true;
+  await tick();
+  assert(stopped === 3 && !main.textContent.includes('speech.recording'), 'Hiding a field did not stop its recording');
+  controller.close();
+  output.textContent = 'PASS';
+} catch (error) {
+  output.textContent = 'FAIL: ' + error.message;
+}
+</script>
+</html>
