@@ -94,9 +94,7 @@ export function setupSpeech({ base, root, tr }) {
     const field = event.target;
     if (!field.matches(FIELDS)) return;
     const id = key(field);
-    const mount = mounts.get(id);
-    const populated = Boolean(field.value.trim());
-    if (undo.delete(id) || (active?.key === id && active.phase === 'draft' && mount?.populated !== populated)) draw(mount);
+    if (undo.delete(id)) draw(mounts.get(id));
   });
 
   const observer = new MutationObserver(sync);
@@ -173,19 +171,6 @@ export function setupSpeech({ base, root, tr }) {
     } else if (session.phase === 'processing') {
       box.replaceChildren(message, button('speech.cancel', () => cancel()));
       message.textContent = tr(session.first ? 'speech.processingFirst' : 'speech.processing');
-    } else {
-      const label = node('label', 'speech-draft', tr('speech.draft'));
-      const input = node('textarea', 'ta');
-      input.rows = 3;
-      input.value = session.draft;
-      input.addEventListener('input', () => { session.draft = input.value; });
-      label.append(input);
-      const populated = Boolean(field.value.trim());
-      mount.populated = populated;
-      const apply = button(populated ? 'speech.append' : 'speech.insert', () => applyDraft(session, false));
-      box.replaceChildren(label, apply);
-      if (populated) box.append(button('speech.replace', () => applyDraft(session, true)));
-      box.append(button('speech.cancel', () => cancel()));
     }
     if (focus || hadFocus) box.querySelector('button')?.focus();
   }
@@ -292,9 +277,7 @@ export function setupSpeech({ base, root, tr }) {
       if (active !== session) return;
       if (!response.ok) return fail(session, 'speech.' + (result.error || 'transcription_failed'));
       if (typeof result.text !== 'string' || !result.text.trim()) return fail(session, 'speech.no_speech');
-      session.draft = result.text;
-      session.phase = 'draft';
-      draw(mounts.get(session.key));
+      appendTranscript(session, result.text.trim());
     } catch {
       fail(session, 'speech.transcription_failed');
     }
@@ -305,20 +288,19 @@ export function setupSpeech({ base, root, tr }) {
     field.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
-  function applyDraft(session, replace) {
-    if (active !== session) return;
+  function appendTranscript(session, transcript) {
     const mount = mounts.get(session.key);
     if (!mount || !root.contains(mount.field) || mount.field.closest('[hidden], [inert]')) return cancel();
     const { field } = mount;
     const before = field.value;
     const multiline = field.tagName === 'TEXTAREA';
-    const draft = session.draft.trim();
-    if (!draft) return;
-    const text = multiline ? draft : draft.replace(/\s*\r?\n\s*/g, ' ');
+    const text = multiline ? transcript : transcript.replace(/\s*\r?\n\s*/g, ' ');
+    const separator = before && !(multiline ? before.endsWith('\n') : /\s$/.test(before))
+      ? (multiline ? '\n' : ' ') : '';
     cancel(false);
-    write(field, replace || !before.trim() ? text : before + (multiline ? '\n' : ' ') + text);
+    write(field, before + separator + text);
     undo.set(session.key, { before, inserted: field.value });
-    draw(mount, true);
+    draw(mount);
   }
 
   function guard(navigate) {

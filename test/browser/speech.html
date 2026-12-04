@@ -77,10 +77,9 @@ try {
   field.value = 'Newest typing';
   field.dispatchEvent(new Event('input', { bubbles: true }));
   pending[1].resolve('<b>transcript</b>');
-  await until(() => button('speech.append'));
+  await until(() => button('speech.undo'));
   assert(document.activeElement === field, 'Transcript interrupted typing');
-  assert(main.querySelector('.speech-draft textarea').value === '<b>transcript</b>', 'Transcript was interpreted as markup');
-  click('speech.append');
+  assert(main.querySelectorAll('textarea').length === 1 && !main.querySelector('b'), 'Transcript created a second field or was interpreted as markup');
   assert(field.value === 'Newest typing\n<b>transcript</b>' && saved === 2, 'Append lost text or skipped autosave');
   click('speech.undo');
   assert(field.value === 'Newest typing' && saved === 3 && stopped === 2, 'Undo or track cleanup failed');
@@ -98,6 +97,15 @@ try {
   note.hidden = true;
   await tick();
   assert(stopped === 3 && !main.textContent.includes('speech.recording'), 'Hiding a field did not stop its recording');
+  note.hidden = false;
+  await tick();
+  note.nextElementSibling.querySelector('button').click();
+  await tick();
+  click('speech.stop');
+  await tick();
+  pending[2].resolve('A note');
+  await until(() => note.value === 'A note');
+  assert(note.value === 'A note' && field.value === 'Newest typing', 'Transcript did not reach the original empty note');
   controller.close();
   output.textContent = 'PASS';
 } catch (error) {

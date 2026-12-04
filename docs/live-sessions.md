@@ -112,12 +112,12 @@ first start recording. If permission is blocked, allow the microphone for this
 site in the browser settings and try again.
 
 The browser sends the recording to the machine serving the form. It decodes and
-transcribes the audio in memory, then returns an editable draft. Recordings are
-limited to two minutes and 8 MiB. The draft stays in the browser until you insert
-it, add it to your current text, or explicitly replace that text. You can undo
-the change until you edit that field again. Confirming and undoing both use the
-usual draft autosave.
+transcribes the audio in memory. Recordings are limited to two minutes and 8 MiB.
+When transcription finishes, the browser adds the text to the original field
+after any existing text, including text you typed while it was processing. Edit
+the transcript in that field or undo the addition before editing again. Both
+the addition and undo use the usual autosave.
 
-Cancel to discard the recording or draft. If the local check fails, you can
-recheck in form settings or keep typing. See [installation](install.md) for
+Cancel during recording or transcription to leave the field as it is. If the
+local check fails, you can recheck in form settings or keep typing. See [installation](install.md) for
 configuration and recovery.
